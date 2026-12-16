@@ -16,6 +16,8 @@ private struct Serializer: IDEPIFSerializer {
 }
 
 private struct LabTools: SWBPlanningOperationDelegate {
+    let base:URL
+    let log:Workbench.Log
     func provisioningTaskInputs(targetGUID: String,
             provisioningSourceData: SWBProvisioningTaskInputsSourceData) async -> SWBProvisioningTaskInputs {
         SWBProvisioningTaskInputs(identitySerialNumber:nil)
@@ -32,7 +34,11 @@ private struct LabTools: SWBPlanningOperationDelegate {
             return .deferred
         }
         #endif
+        #if ORCHID_CLIENT
+        return try ClientPhases.handle(commandLine,env:environment,base:base,log:log)
+        #else
         throw WorkbenchError.externalTool
+        #endif
     }
 }
 
@@ -61,6 +67,9 @@ enum Workbench {
         _=project.addAggregateTarget(id:"T4",name:"Unused")
         views.addDependency(on:models.id,platformFilters:[])
         release.addDependency(on:views.id,platformFilters:[])
+        #if ORCHID_CLIENT
+        for target in [models,views,release] {try ClientPhases.attach(target,base:base)}
+        #endif
         let token=UUID().uuidString
         var settings=PIF.BuildSettings()
         #if os(iOS)
@@ -170,9 +179,16 @@ enum Workbench {
         // The build service creates workspaceContext only after accepting PIF.
         try await session.sendPIF(pif)
         log("SWB_PIF_ACCEPTED \(environment)")
+        #if ORCHID_CLIENT
+        // This option asks Swift Build to consult the delegate. The delegate
+        // never returns .deferred on iOS. All unknown requests are rejected.
+        let client=true
+        #else
+        let client=false
+        #endif
         try await session.setUserPreferences(enableDebugActivityLogs:false,enableBuildDebugging:false,
             enableBuildSystemCaching:false,activityTextShorteningLevel:0,usePerConfigurationBuildLocations:true,
-            allowsExternalToolExecution:false)
+            allowsExternalToolExecution:client)
         // WorkspaceContext uses CCHROOT if no DerivedData arena was supplied.
         // On iOS its fallback can resolve to a relative, unwritable path.
         let env=["HOME":base.path,"TMPDIR":base.path,"CCHROOT":base.appendingPathComponent("Cache").path]
@@ -201,12 +217,21 @@ enum Workbench {
         var request=SWBBuildRequest()
         request.parameters=params
         request.add(target:SWBConfiguredTarget(guid:"T3",parameters:params))
-        for planOnly in [true,false] {
+        let tools=LabTools(base:base,log:log)
+        var modes=["description","aggregate"]
+        #if ORCHID_CLIENT
+        modes += ["unchanged","changed","invalid","recover"]
+        #endif
+        for mode in modes {
+            let planOnly=mode=="description"
+            #if ORCHID_CLIENT
+            try ClientPhases.prepare(mode,at:base)
+            log("SWB_CLIENT_BEGIN "+mode)
+            #endif
             let op:SWBBuildOperation
-            if planOnly {op=try await session.createBuildOperationForBuildDescriptionOnly(request:request,delegate:LabTools())}
-            else {op=try await session.createBuildOperation(request:request,delegate:LabTools())}
+            if planOnly {op=try await session.createBuildOperationForBuildDescriptionOnly(request:request,delegate:tools)}
+            else {op=try await session.createBuildOperation(request:request,delegate:tools)}
             var described=false,events=0,tasks=0
-            let mode=planOnly ? "description":"aggregate"
             for await event in try await op.start() {
                 events += 1
                 switch event {
@@ -223,8 +248,12 @@ enum Workbench {
             }
             await op.waitForCompletion()
             log("SWB_OP \(environment) \(mode) \(op.state) events=\(events) tasks=\(tasks)")
-            try require(op.state == .succeeded && events>0 && (!planOnly || described),"build operation "+mode)
-            if !planOnly {
+            let achieved = mode=="invalid" ? op.state == .failed : op.state == .succeeded
+            try require(achieved && events>0 && (!planOnly || described),"build operation "+mode)
+            #if ORCHID_CLIENT
+            try ClientPhases.check(mode,at:base,log:log)
+            #endif
+            if mode=="aggregate" {
                 let url=base.appendingPathComponent("Cache/ModuleCache.noindex/Session.modulevalidation")
                 try require(FileManager.default.fileExists(atPath:url.path),"session cache not in sandbox")
                 log("SWB_CACHE \(environment) Cache/ModuleCache.noindex/Session.modulevalidation")

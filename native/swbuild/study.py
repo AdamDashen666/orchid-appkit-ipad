@@ -44,7 +44,9 @@ def prepare():
     for n,d in [('ProjectTest','Model'),('ServiceTest','Service'),('PlanTest','Plan'),('OrchidBuild','App')]:
         (sample/d).mkdir()
         shutil.copyfile(source/(n+'.swift'),sample/d/(n+'.swift'))
-    for d in ['Plan','App']:shutil.copyfile(source/'Workbench.swift',sample/d/'Workbench.swift')
+    for d in ['Plan','App']:
+        for item in ['Workbench.swift','ClientPhases.swift']:
+            shutil.copyfile(source/item,sample/d/item)
     if (source/'Package.resolved').is_file():shutil.copyfile(source/'Package.resolved',sample/'Package.resolved')
     status=call('resolve',['xcrun','swift','package','resolve'],540)
     if status:status=call('resolve-retry',['xcrun','swift','package','resolve'],540)
@@ -63,6 +65,8 @@ def build(tag,product):
     if tag!='mac':
         sdkroot=cli('xcrun','--sdk',sdk,'--show-sdk-path')
         flags.extend(['-Xlinker','-syslibroot','-Xlinker',sdkroot])
+    if os.getenv('ORCHID_SWB_SCOPE','').startswith('client-'):
+        flags.extend(['-Xswiftc','-DORCHID_CLIENT'])
     if product=='OrchidBuild':
         flags.extend(['-Xlinker','-rpath','-Xlinker','@executable_path/Frameworks'])
     step=tag+'-'+product
@@ -88,9 +92,9 @@ def main():
         from app_build import pack
         pack(mode,build,rev,source,swift,sample,out,work)
         return
-    require(mode in ['sim','device','mac','model','plan-sim','plan-mac','plan-device'],'unknown Swift Build scope')
+    require(mode in ['sim','device','mac','model','plan-sim','plan-mac','plan-device','client-mac','client-sim'],'unknown Swift Build scope')
     tag='sim' if mode=='model' else mode.split('-')[-1]
-    if mode.startswith('plan-'):
+    if mode.startswith(('plan-','client-')):
         markers.clear()
         markers['PlanTest']='SWB_PLAN_PASS'
     observations={}
