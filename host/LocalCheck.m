@@ -48,7 +48,7 @@ static NSDictionary *readFacts(void) {
     NSString *system=[NSString stringWithFormat:@"%ld.%ld.%ld",(long)v.majorVersion,(long)v.minorVersion,(long)v.patchVersion];
     NSMutableDictionary *lookup=[NSMutableDictionary dictionary];
     for (NSString *name in @[@"UIApplication",@"NSApplication",@"NSAlert",@"IDEApplication",@"NSOpenPanel",@"UIViewController"])
-        lookup[name]=@(NSClassFromString(name)!=Nil);
+        lookup[name]=@((BOOL)(NSClassFromString(name)!=Nil));
     // Preflight only: do not dlopen, link against, or call desktop frameworks.
     NSDictionary *paths=@{
         @"UIKit":@"/System/Library/Frameworks/UIKit.framework/UIKit",
@@ -58,11 +58,11 @@ static NSDictionary *readFacts(void) {
         @"ServiceManagement":@"/System/Library/Frameworks/ServiceManagement.framework/ServiceManagement",
         @"absent":[NSBundle.mainBundle.bundlePath stringByAppendingPathComponent:@"OrchidInvalidPath.dylib"]};
     NSMutableDictionary *answers=[NSMutableDictionary dictionary];
-    for (NSString *key in paths) answers[key]=@(dlopen_preflight([paths[key] fileSystemRepresentation]));
+    for (NSString *key in paths) answers[key]=@((BOOL)dlopen_preflight([paths[key] fileSystemRepresentation]));
     NSString *first=loadOwn(@"OrchidOne",42);
     NSString *second=loadOwn(@"OrchidTwo",54);
     return @{@"schema":@1,@"system":system,@"platform":@(platformOfSelf()),
-        @"simulator":@(TARGET_OS_SIMULATOR!=0),@"pad":@(UIDevice.currentDevice.userInterfaceIdiom==UIUserInterfaceIdiomPad),
+        @"simulator":@((BOOL)(TARGET_OS_SIMULATOR!=0)),@"pad":@((BOOL)(UIDevice.currentDevice.userInterfaceIdiom==UIUserInterfaceIdiomPad)),
         @"classes":lookup,@"preflight":answers,@"nested":@{@"OrchidOne":first,@"OrchidTwo":second}};
 }
 @interface CheckViewController : UIViewController
