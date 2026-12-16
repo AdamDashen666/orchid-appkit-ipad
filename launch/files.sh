@@ -56,6 +56,16 @@ id=$(cat work/device.txt)
 trap 'xcrun simctl shutdown "$id" || true; xcrun simctl delete "$id" || true' EXIT
 xcrun simctl bootstatus "$id" -b
 xcrun simctl install "$id" work/iphonesimulator/Payload/MacProbe.app
+# A second app owns the source files. No data container is edited from the Mac.
+provider=work/fixture/StudioSource.app
+mkdir -p work/fixture
+cp -R work/iphonesimulator/Payload/MacProbe.app "$provider"
+plutil -replace CFBundleIdentifier -string org.localtest.macprobe.origin "$provider/Info.plist"
+plutil -replace CFBundleDisplayName -string "Studio Source" "$provider/Info.plist"
+plutil -replace CFBundleName -string "Studio Source" "$provider/Info.plist"
+codesign -fs - "$provider"
+codesign --verify --deep --strict "$provider"
+xcrun simctl install "$id" "$provider"
 sed 's|../editor/EditorUI.swift|../launch/FilesUI.swift|' editor/project.rb > work/Files.rb
 ruby work/Files.rb
 status=0
@@ -71,6 +81,7 @@ if [[ "$status" != 0 ]]; then
 fi
 xcrun xcresulttool export attachments --path work/Files.xcresult --output-path work/attachments || true
 xcrun simctl get_app_container "$id" org.localtest.macprobe.files data > work/container.txt
+xcrun simctl get_app_container "$id" org.localtest.macprobe.origin data > work/provider.txt
 python3 - <<'PY'
 import json,shutil,hashlib
 from pathlib import Path
@@ -78,24 +89,27 @@ d=Path('work/attachments')
 if (d/'manifest.json').is_file():
     for case in json.loads((d/'manifest.json').read_bytes()):
         for item in case.get('attachments',[]):
-            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','copied','open']:
+            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open']:
                 name='Files-'+key
                 if name in item.get('suggestedHumanReadableName',''):
                     shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')
                     break
 p=Path(Path('work/container.txt').read_text().strip())/'Documents'
 udid=Path('work/device.txt').read_text()
-assert p.is_absolute() and udid.lower() in str(p).lower()
+q=Path(Path('work/provider.txt').read_text().strip())/'Documents'
+assert all(x.is_absolute() and udid.lower() in str(x).lower() for x in (p,q)) and p!=q
+assert not (p/'Examples').exists() and not (q/'Import-01').exists()
 seen={}
 for leaf in ['Examples/Distance.swift','Examples/Field Notes/main.swift','Import-01/Distance.swift','Import-02/main.swift']:
-    file=p/leaf
+    file=(q if leaf.startswith('Examples/') else p)/leaf
     if not file.is_file():continue
     assert file.read_bytes()==b'print(6 * 7)\n'
     seen[leaf]=hashlib.sha256(file.read_bytes()).hexdigest()
 Path('out/observed.json').write_text(json.dumps(seen,indent=2))
-print('FILES_OBSERVED',list(seen))
+print('FILES_ISOLATED_CONTAINERS',list(seen))
 PY
 test "$status" == 0
+grep -q FILES_CROSS_APP_FIXTURE out/ui.log
 grep -q FILES_COPY_AND_CANCEL_PASS out/ui.log
 grep -q FILES_FOLDER_COPY_PASS out/ui.log
 python3 -c "import json; assert {'Import-01/Distance.swift','Import-02/main.swift'} <= set(json.load(open('out/observed.json')))"

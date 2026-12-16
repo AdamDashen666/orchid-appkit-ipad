@@ -47,23 +47,37 @@ final class FilesUI: XCTestCase {
     }
     func navigateToExample() {
         // On a newly booted device the first chooser may ignore directoryURL.
-        for _ in 0..<6 {
+        var openedLocal=false
+        for _ in 0..<10 {
             if findInBrowser("Distance").exists || findInBrowser("Field Notes").exists {return}
             let examples=findInBrowser("Examples")
-            let folder=findInBrowser("Studio Files")
+            let folder=findInBrowser("Studio Source")
             if examples.exists && examples.isHittable {selectItem(examples)}
             else if folder.exists && folder.isHittable {selectItem(folder)}
             else {
                 let location=findInBrowser("On My iPad")
-                if location.exists && location.isHittable {location.tap()}
+                if !openedLocal && location.exists && location.isHittable {
+                    location.tap()
+                    openedLocal=true
+                    sleep(1)
+                    capture("Files-local")
+                }
             }
             sleep(1)
         }
+        capture("Files-failure")
         print("FILES_NAVIGATION",app.debugDescription)
     }
     func testFiles() {
         continueAfterFailure=false
-        app.launchArguments=["--orchid-file-fixture"]
+        let source=XCUIApplication(bundleIdentifier:"org.localtest.macprobe.origin")
+        source.launchArguments=["--orchid-file-fixture"]
+        source.launch()
+        XCTAssertTrue(source.staticTexts["import-state"].firstMatch.waitForExistence(timeout:25))
+        capture("Files-source")
+        source.terminate()
+        print("FILES_CROSS_APP_FIXTURE")
+        app.launchArguments=[]
         app.launch()
         state("Ready")
         let selection=app.staticTexts["import-result"].firstMatch

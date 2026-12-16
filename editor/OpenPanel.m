@@ -42,7 +42,10 @@ static NSOpenPanel *activeOrchidPanel;
     NSMutableArray *types=[NSMutableArray array];
     if (self.canChooseFiles) [types addObject:UTTypeData];
     if (self.canChooseDirectories) [types addObject:UTTypeFolder];
-    UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:NO];
+    // Single-file imports are copies. The picker stages them in the app's
+    // temporary area. Folders use the coordinator with the selected URL.
+    BOOL copyFile=self.canChooseFiles && !self.canChooseDirectories;
+    UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:copyFile];
     if (!picker) { dispatch_async(dispatch_get_main_queue(),^{reply(-1001);}); return; }
     picker.allowsMultipleSelection=NO;
     if (self.directoryURL.isFileURL) picker.directoryURL=self.directoryURL;

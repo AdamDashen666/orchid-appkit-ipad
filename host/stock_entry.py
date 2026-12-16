@@ -227,7 +227,15 @@ def main():
         save()
         cases=[('sim',sim),('mac',mac)]
         if compare:
-            outcomes=cli(window,timeout=90)
+            # This is a short-lived, lab-authored window only. Preserve
+            # partial stage markers if the hosted Mac's GUI is still warming.
+            control=run(window,timeout=190)
+            if control.returncode==124:
+                print('WINDOW_CONTROL_COLD_TIMEOUT',flush=True)
+                require(not identify(window),'control still present')
+                control=run(window,timeout=140)
+            require(control.returncode==0,'macOS window unavailable '+str(control.returncode))
+            outcomes=control.stdout
             report['macWindowControl']=[json.loads(line) for line in outcomes.splitlines() if line.startswith('{')]
             save()
             require(report['macWindowControl'][-1]['stage']=='finished' and report['macWindowControl'][-1]['visible'],'Mac window control failed')
