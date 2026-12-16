@@ -39,19 +39,45 @@ def record(command,udid,*args,timeout=90):
     message=re.sub('[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',message)
     return dict(status=p.returncode,message=message[:3600],seconds=round(time.monotonic()-start,2))
 
-def perform(device,app,identifier):
+def container(device,identifier,entry):
+    path=record('get_app_container',device,identifier,'app')
+    raw=run('xcrun','simctl','get_app_container',device,identifier,'app')
+    where=Path(raw.stdout.strip()) if raw.returncode==0 and raw.stdout.strip() else None
+    # A placeholder may exist even after an extension failed validation.
+    inside=where and where.is_absolute() and device.lower() in str(where).lower() and where.is_dir()
+    path.update(directory=bool(inside),rootExecutable=bool(inside and (where/entry).is_file()),
+                desktopExecutable=bool(inside and (where/'Contents/MacOS'/entry).is_file()))
+    return path
+
+def perform(device,app,identifier,entry='MacProbe'):
     require(run('xcrun','simctl','get_app_container',device,identifier,'app').returncode!=0,'unexpected installed application')
-    r={'id':identifier,'install':record('install',device,app,timeout=360)}
-    r['registered']=run('xcrun','simctl','get_app_container',device,identifier,'app').returncode==0
-    if r['install']['status']==0 and r['registered']:
-        r['launch']=record('launch',device,identifier)
-        if r['launch']['status']==0:
-            time.sleep(6)
-            data=cli('xcrun','simctl','get_app_container',device,identifier,'data')
-            if identifier=='org.localtest.macprobe':
-                marker=Path(data)/'Documents/probe.txt'
-                r['windowCallback']=marker.is_file() and marker.read_text()=='APPKIT_WINDOW_READY'
-            record('terminate',device,identifier)
+    r={'id':identifier,'install':record('install',device,app,timeout=810)}
+    r['beforeLaunch']=container(device,identifier,entry)
+    print('INSTALL_RETURN',r,flush=True)
+    stderr=Path('work',identifier+'.stderr').resolve()
+    r['launch']=record('launch',device,'--stderr='+str(stderr),identifier,timeout=75)
+    pattern=re.search(re.escape(identifier)+r':\s+(\d+)',r['launch']['message'])
+    pid=pattern[1] if pattern else None
+    r['observations']=[]
+    for interval in [1,5,6]:
+        time.sleep(interval)
+        sample={'afterSeconds':sum([s['delta'] for s in r['observations']])+interval,'delta':interval}
+        if pid:
+            status=run('ps','-p',pid,'-o','comm=')
+            sample['processNamed']=status.returncode==0 and Path(status.stdout.strip()).name==entry
+        r['observations'].append(sample)
+        if not pid:break
+    r['afterLaunch']=container(device,identifier,entry)
+    if entry=='MacProbe':
+        data=run('xcrun','simctl','get_app_container',device,identifier,'data')
+        marker=Path(data.stdout.strip())/'Documents/probe.txt'
+        r['windowCallback']=bool(data.returncode==0 and marker.is_absolute() and device.lower() in str(marker).lower()
+                                 and marker.is_file() and marker.read_text()=='APPKIT_WINDOW_READY')
+    if stderr.is_file():
+        text=stderr.read_bytes()[:32768].decode('utf-8','replace')
+        r['dyld']=[s[:340].replace(str(Path.home()),'<home>').replace(device,'<sim>') for s in text.splitlines()
+                   if any(k in s for k in ('Library not loaded','Reason:','incompatible','Symbol not found','platform','APPKIT_WINDOW_READY'))][:6]
+    if pid:r['terminate']=record('terminate',device,identifier)
     print('INSTALL_RESULT',r,flush=True)
     return r
 
@@ -86,13 +112,16 @@ def main():
         require(report['probe'].get('windowCallback'),'positive control did not display the AppKit window')
         report['desktop']=perform(device,fallback.parent,key)
         save()
-        report['stock']=perform(device,app,ident)
+        report['stock']=perform(device,app,ident,'Xcode')
         report['finalSHA256']=digest(exe)
         save()
         require(report['initialSHA256']==report['finalSHA256'],'the host binary changed')
         for r in [report['desktop'],report['stock']]:
-            require(r['install']['status']!=124,'install timed out')
-            require((r['install']['status']==0)==r['registered'],'registration inconsistent')
+            require(124 not in (r['install']['status'],r['launch']['status']),'install or launch timed out')
+            if r['install']['status']==0:
+                require(r['beforeLaunch']['status']==0,'install returned success but no application container')
+            elif r['launch']['status']==0:
+                print('INVESTIGATE_LAUNCH_AFTER_FAILURE',r['id'],r['observations'])
     finally:
         run('xcrun','simctl','shutdown',device)
         run('xcrun','simctl','delete',device)

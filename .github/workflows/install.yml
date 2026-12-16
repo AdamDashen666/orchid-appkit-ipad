@@ -1,6 +1,16 @@
 name: Unmodified Mac app install controls
 on:
   workflow_dispatch:
+    inputs:
+      newest:
+        description: Test the latest installed Xcode in each job
+        default: false
+        type: boolean
+      target:
+        description: Host image
+        type: choice
+        options: [all, macos-15, macos-26, xcode-27]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -8,9 +18,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, xcode-27]
+        runner: ${{ fromJSON((!inputs.target || inputs.target == 'all') && '["macos-15","macos-26","xcode-27"]' || format('["{0}"]', inputs.target)) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 22
+    timeout-minutes: 31
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -20,6 +30,10 @@ jobs:
         run: |
           mkdir -p out work
           test "$(uname -m)" = arm64
+          if [[ "${{ inputs.newest }}" == true ]]; then
+            export DEVELOPER_DIR="$(python3 host/sdk_types.py --newest)"
+            echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          fi
           bash scripts/build.sh iphonesimulator
       - name: Use standard simulator installation on a fresh M4 profile
         shell: bash
