@@ -110,6 +110,28 @@ def main():
             expected=Path(tmp)/'grid.csv'
             grid(evidence/'Grid',expected)
             require(expected.read_bytes()==(evidence/'Grid/grid.csv').read_bytes(),'grid observations changed')
+    if (evidence/'Sheets').exists():
+        from verify_sheets import inspect as sheets
+        fixtures=sorted((evidence/'Sheets').glob('Sheets-*/StudioSheets-resign.ipa'))
+        require(fixtures,'missing sheet application')
+        for app in fixtures:sheets(app.parent,evidence/'Images')
+        require(any(hash_file(f)==hash_file(root/'Compatibility/StudioSheets-resign.ipa') for f in fixtures),'unexpected sheet IPA')
+    if (evidence/'Named').exists():
+        from verify_named import export as named
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'links.csv'
+            named(evidence/'Named',evidence/'Images',target)
+            require(target.read_bytes()==(evidence/'Named/links.csv').read_bytes(),'link panel data mismatch')
+    if (evidence/'Failed-source-engine').exists():
+        trial=evidence/'Failed-source-engine'
+        evidence19=json.loads((trial/'failed-build19.json').read_bytes())
+        original=evidence19['source-engine.zip']
+        require(original['sha256']=='a58a58621cb7d4490f8cc2f1ee5f50abc5956d28226fad6ebd86a7f990288ffb' and
+                original['text']==evidence19['Orchid-resign.ipa']['text'],'unknown first attempt')
+        log=(trial/'ui.log').read_text(encoding='utf8')
+        require('This version of lld does not support linking for platform iOS' in log and 'ORCHID_TESTING_PASS' in log and
+                'ORCHID_WORKSPACE_PASS' not in log,'missing negative control')
+        print('SOURCE_LINK_FAILURE_IDENTIFIED',original['text'])
     hosts=[]
     for folder in sorted((evidence/'Stock-Xcode').glob('*/ide.json')):
         gui='guiBuild' in json.loads(folder.read_bytes())
@@ -165,6 +187,14 @@ def main():
             require(expected[source_key]['sha256']!='5a5d08891aa712661eb602296e4d64acb41b67c0bbccb12c2cd9d9ab186aabfa','prebuilt source conflict')
             provenance=(evidence/'Compiler/engine-source.txt').read_text().split()
             require(len(provenance)==2 and provenance[1]==expected[source_key]['sha256'],'bad compiler source provenance')
+            if build>=21:
+                require(provenance[0]==json.loads((evidence/'Summary.json').read_bytes())['compilerRun'],'wrong compiler run')
+                library=evidence/'Compiler/Rebuild'
+                info=json.loads((library/'lld-target.json').read_bytes())
+                require(info['outputSHA256']=='02abb70d60fb149ee746052c8540d313b1fd9b95ce7956fef323194b422a9621','wrong linker source')
+                require('LLD_TARGET_DIAGNOSTICS_PASS' in (library/'engine.log').read_text(encoding='utf8'),'linker diagnostic checks missing')
+                require(b'which is different from target platform' in embedded and b'This version of lld does not support linking for platform' not in embedded,'obsolete linker')
+                require((library/'engine-sha256.txt').read_text(encoding='utf8').split()[0]==provenance[1],'inconsistent compiler checksum')
         else:require(expected[source_key]['sha256']=='5a5d08891aa712661eb602296e4d64acb41b67c0bbccb12c2cd9d9ab186aabfa','unexpected precompiled version')
     print('ORCHID_ENGINE_CONFIRMED',actual['textBytes'],actual['text'])
     del embedded

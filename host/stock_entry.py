@@ -68,12 +68,17 @@ def trial(exe,device,key):
     log=WORK/(key+'.txt')
     with log.open('wb') as f:
         proc=subprocess.Popen(args,stdout=f,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
-        for sec in (1,4,10,18):
+        # A cold simctl client on a newly booted, contended hosted Mac can
+        # take over a minute before the executable starts. Record this separately.
+        observedAt=None
+        for sec in (1,4,10,18,32,55,90,140,215):
             try:
                 proc.wait(timeout=max(0.1,start+sec-time.time()))
             except subprocess.TimeoutExpired:pass
             events.append(dict(seconds=round(time.time()-start,2),observer=sample(exe)))
             if proc.poll() is not None:break
+            if events[-1]['observer'] and observedAt is None:observedAt=time.time()
+            if observedAt and time.time()-observedAt>16:break
         expired=proc.poll() is None
         if expired:
             # Stop the task-owned command monitor only. CoreSimulator owns the spawned process.
@@ -83,7 +88,7 @@ def trial(exe,device,key):
     text=log.read_bytes()[:32768].decode('utf8','replace')
     rows=[json.loads(line) for line in text.splitlines() if line.startswith('{') and '"target"' in line and line.endswith('}')]
     if key.startswith('Xcode-'):
-        run('xcrun','simctl','io',device,'screenshot',OUT/(key+'.png'),timeout=35)
+        run('xcrun','simctl','io',device,'screenshot',OUT/(key+'.png'),timeout=155)
     if proc.returncode!=0:time.sleep(3)
     after=digest(exe)
     require(before==after,'executable hash changed')
@@ -109,8 +114,12 @@ def main():
         '-framework','Cocoa','-framework','ApplicationServices','-o',WORK/'State',timeout=150)
     device,spec=create()
     try:
-        cli('xcrun','simctl','bootstatus',device,'-b',timeout=310)
-        report=dict(simulator=spec,macControl=json.loads(cli(mac)),trials={})
+        cli('xcrun','simctl','bootstatus',device,'-b',timeout=420)
+        # Record the readiness query separately. Some runtimes ship only a
+        # subset of the command-line tools. The compiled simulator control is decisive.
+        warmup=run('xcrun','simctl','spawn',device,'log','help',timeout=240)
+        print('SIMCTL_READY_QUERY',warmup.returncode,flush=True)
+        report=dict(simulator=spec,readinessStatus=warmup.returncode,macControl=json.loads(cli(mac)),trials={})
         def save():(OUT/'entry.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
         save()
         for name,path in [('sim',sim),('mac',mac)]+[('Xcode-'+app_version(a),a/'Contents/MacOS/Xcode') for a in apps]:

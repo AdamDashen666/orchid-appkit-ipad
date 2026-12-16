@@ -64,6 +64,17 @@ static BOOL produce(NSString *work,BOOL sim) {
     int swift=invoke(xtool_swift_frontend_run,args);
     NSLog(@"SWIFT_STATUS %@ %d",target,swift);
     if (clang || swift || !nativeFile(sw,MH_OBJECT,platform) || !nativeFile(objc,MH_OBJECT,platform)) return NO;
+#if TARGET_OS_SIMULATOR
+    if (!sim) {
+        // Prove the in-process linker rejects the incompatible macOS target
+        // before checking that the next device and simulator links still work.
+        NSString *wrong=childPath(dir,@"Mismatch");
+        int rejected=invoke(xtool_lld_macho_run,@[@"-arch",@"arm64",@"-platform_version",@"macos",@"14.0",@"14.0",
+                      @"-dylib",objc,@"-o",wrong,@"-no_adhoc_codesign"]);
+        NSLog(@"CROSS_PLATFORM_NEGATIVE %d output=%d",rejected,[fm fileExistsAtPath:wrong]);
+        if (rejected==0 || [fm fileExistsAtPath:wrong]) return NO;
+    }
+#endif
     int ld=invoke(xtool_lld_macho_run,@[@"-arch",@"arm64",@"-platform_version",sim?@"ios-simulator":@"ios",@"17.0",@"17.0",
                   @"-L",libs,objc,sw,@"-lSystem",@"-lobjc",@"-lFoundation",@"-lCoreFoundation",@"-lUIKit",
                   @"-o",exe,@"-no_adhoc_codesign"]);

@@ -41,6 +41,15 @@ done
 tail_log
 if [[ -f "$dir/multi.log" ]]; then cp "$dir/multi.log" out/; cat out/multi.log; fi
 grep -q ARM64_BUILD_PASS "$dir/result.txt"
+grep -Fq 'which is different from target platform' out/compiler.stderr
+grep -Eq 'CROSS_PLATFORM_NEGATIVE [1-9][0-9]* output=0' out/compiler.stderr
+for target in device sim; do
+  for tool in CLANG SWIFT LLD; do
+    grep -Fq "$tool"'_STATUS '"$target 0" out/compiler.stderr
+  done
+  grep -Fq "ARM64_LINK_PASS $target" out/compiler.stderr
+done
+echo REENTRANT_MACHO_TARGET_PASS
 trap - EXIT
 for target in sim device; do
   root=$(find "$dir" -type d -name "$target" | head -1)

@@ -15,7 +15,7 @@ jobs:
       matrix:
         runner: ${{ fromJSON((!inputs.target || inputs.target == 'all') && '["macos-15","macos-26","xcode-27"]' || format('["{0}"]', inputs.target)) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+    timeout-minutes: 34
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

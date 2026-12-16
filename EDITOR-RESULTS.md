@@ -14,6 +14,12 @@
 
 [49698359740](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49698359740) 的第 3,706 步链接因 ELF 的 -z 参数失败，链接命令还包含 -lrt。修正仅作用于开源引擎构建副本，保留未定义符号报错，限制导出为 4 个入口。[49714659975](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49714659975) 用预装 Xcode 26.6 和缓存的前一轮对象完成 iPhoneOS 版动态库。经主机和 Windows 独立检查，解压后库的 SHA-256 为 a58a58621cb7d4490f8cc2f1ee5f50abc5956d28226fad6ebd86a7f990288ffb。__text 为 64,518,732 字节，平台编号 2，最低目标 iOS 16，使用 iPhoneOS 26.5 SDK。导出树和符号表的 Swift frontend、Clang frontend、LLD Mach-O 与版本入口地址一致。这个实验仅重建原生引擎，Swift/WASI 及其他预编译工具仍使用独立来源。当前版本是否嵌入重建库，请看各版本的记录。
 
+### build 19 的真实链接失败
+
+[49717372078](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49717372078) 在 26.2 的 M4 模拟器中实际运行了 0.13.1。Swift/WASI、SourceKit、Foundation 和 Swift Testing 测试通过。进入原生打包时，Swift 编译 784 ms、Clang 编译 60 ms，两者退出 0。LLD 在 29 ms 后报不支持 iOS 平台并返回 1。没有产出成功的设备程序。此版本不作为试装推荐。
+
+Windows 确认嵌入的编译器代码段与 49714659975 的结果一致。固定的 Swift LLVM 分支在 lld/MachO/InputFiles.cpp 中于平台匹配前直接报错。新脚本 native/rebuild/macho_target.py 对固定源码树使用 XTool 上游的构建调整，恢复 LLVM 的目标平台检查。它分别校验修改前后的完整文件哈希与差异块，其他输入会被拒绝。没有改 Apple 链接器、SDK 或系统。新的 native.yml 用错误目标和连续两次正确链接检查可重复调用性，证据需以运行记录为准。
+
 ## Orchid 0.11.2，build 14
 
 - 源码提交 7a25643b41cb3adc974f66c6f1264380c027ab77，对应 [运行 49691932109](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49691932109)。Mac AppKit 窗口实际出现，两文件 Swift 编译、链接和 WASI 运行获得 Total: 42 km。
