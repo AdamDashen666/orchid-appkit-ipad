@@ -31,7 +31,20 @@ def inspect(folder,images=None):
     require('ALERT_TOUCH_PASS 1001 1000 1001' in log('ui.log') and '** TEST SUCCEEDED **' in log('ui.log'),'missing interaction')
     for image in ('Cancel-control','Open-control','Sheet-result','Preserve-control'):
         require((folder/(image+'.png')).stat().st_size>10000,'missing evidence')
-    ipa=folder/'StudioSheets-resign.ipa'
+    runtime=(folder/'StudioArchive-resign.ipa').is_file()
+    ipa=folder/('StudioArchive-resign.ipa' if runtime else 'StudioSheets-resign.ipa')
+    variants=['sheetMissing','sheetPrincipal','sheet']
+    if runtime:
+        variants.append('sheetBroken')
+        raw=(folder/'MainMenu.nib').read_bytes()
+        require(raw.startswith(b'NIBArchive') and raw.count(b'openSample:')==1,'wrong compiled interface')
+        require((folder/'Broken.nib').read_bytes()==raw.replace(b'openSample:',b'showSample:'),'negative input mismatch')
+        require('RUNTIME_NIB_REJECTED' in log('sheetBroken.log') and 'ALERT_WINDOW_READY' not in log('sheetBroken.log'),'unapproved outlet accepted')
+        require(f'RUNTIME_NIB_DECODED {len(raw)} File Open Sample Count Lines' in log('sheet.log'),'menu resources not read')
+        require(f'RUNTIME_MENU_TABLE_PASS bytes={len(raw)} truncated={len(raw)} rejected=4 changedTitle=1' in log('runtime-parser.log'),'parser controls missing')
+        with zipfile.ZipFile(ipa) as z:
+            require(z.read('Payload/MacProbe.app/MainMenu.nib')==raw and not any(name.endswith('MainMenu.plist') for name in z.namelist()),'preprocessed archive')
+        print('COMPILED_MENU_RUNTIME_PASS',hashlib.sha256(raw).hexdigest())
     snapshot(ipa)
     with zipfile.ZipFile(ipa) as archive:
         for name,part,leaf in [('launcher','sim','MacProbe'),('kit','kit','Frameworks/StudioKit.framework/StudioKit')]:
@@ -41,7 +54,7 @@ def inspect(folder,images=None):
                 require(text_section(raw)==text_section(before),'code section differs')
             check(before,1)
             check(archive.read('Payload/MacProbe.app/'+leaf),2)
-            for variant in ['sheetMissing','sheetPrincipal','sheet']:
+            for variant in variants:
                 check((folder/(variant+'-'+part)).read_bytes(),7)
             print('SHEETS_CODE_IDENTICAL',name,len(text_section(before)),hashlib.sha256(text_section(before)).hexdigest())
     print('SHEETS_VERIFIED',json.loads(log('selected.json')),len(kit),'StudioKit AppKit imports')

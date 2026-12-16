@@ -52,7 +52,17 @@ if [[ "$experiment" == sheet* ]]; then
   plutil -remove SHIMAppDelegate "$app/Info.plist"
   plutil -insert NSMainNibFile -string MainMenu "$app/Info.plist"
   if [[ "$experiment" == sheetPrincipal ]]; then plutil -replace NSPrincipalClass -string NSObject "$app/Info.plist"; fi
-  cp work/MainMenu.nib out/MainMenu.plist "$app/"
+  if [[ "${ORCHID_RUNTIME_NIB:-0}" == 1 ]]; then
+    if [[ "$experiment" == sheetBroken ]]; then
+      cp work/Broken.nib "$app/MainMenu.nib"
+    else
+      cp work/MainMenu.nib "$app/"
+    fi
+    plutil -replace CFBundleDisplayName -string "Studio Archive" "$app/Info.plist"
+    plutil -replace CFBundleIdentifier -string "org.localtest.macprobe.archive.$experiment" "$app/Info.plist"
+  else
+    cp work/MainMenu.nib out/MainMenu.plist "$app/"
+  fi
 fi
 if [[ "$experiment" == doc* ]]; then
   plutil -replace CFBundleDisplayName -string "Studio Document" "$app/Info.plist"
@@ -86,7 +96,10 @@ codesign -fs - "$app"
 codesign --verify --deep --strict "$app"
 if [[ "$sdk" = iphoneos ]]; then
   name=StudioEntry
-  if [[ "$experiment" == sheet ]]; then name=StudioSheets; fi
+  if [[ "$experiment" == sheet ]]; then
+    name=StudioSheets
+    if [[ "${ORCHID_RUNTIME_NIB:-0}" == 1 ]]; then name=StudioArchive; fi
+  fi
   if [[ "$experiment" == menu ]]; then name=StudioMenu; fi
   if [[ "$experiment" == doc ]]; then name=StudioDocument; fi
   (cd work/$experiment-iphoneos && zip -qry "../../out/$name-resign.ipa" Payload)
