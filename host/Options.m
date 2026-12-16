@@ -1,0 +1,68 @@
+// Only on the disposable Apple Silicon host. Inspect and skip optional downloads.
+// Never press install/download/agree or act on license, authorization or privacy UI.
+#import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
+#import "Panel.h"
+static NSString *label(AXUIElementRef el) {
+    for (NSString *key in @[@"AXTitle",@"AXDescription"]) {
+        id s=field(el,(__bridge CFStringRef)key);
+        if ([s isKindOfClass:NSString.class] && [s length]) return s;
+    }
+    return @"";
+}
+static void controls(AXUIElementRef element,NSMutableArray *list,int depth,int *budget) {
+    if (depth>15 || --*budget<0) return;
+    NSString *role=field(element,kAXRoleAttribute);
+    if ([role isEqual:@"AXButton"] || [role isEqual:@"AXCheckBox"]) [list addObject:(__bridge id)element];
+    for (id e in field(element,kAXChildrenAttribute)) {
+        if(*budget<=0) break;
+        controls((__bridge AXUIElementRef)e,list,depth+1,budget);
+    }
+}
+int main(int argc,char **argv) { @autoreleasepool {
+    if(argc!=2 || ![NSProcessInfo.processInfo.environment[@"GITHUB_ACTIONS"] isEqual:@"true"] || !AXIsProcessTrusted()) return 2;
+    pid_t pid=atoi(argv[1]);
+    if (![[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier isEqual:@"com.apple.dt.Xcode"]) return 3;
+    AXUIElementRef app=AXUIElementCreateApplication(pid);
+    NSArray *windows=field(app,kAXWindowsAttribute);
+    NSDictionary *panel=classifyPanel(pid);
+    NSMutableArray *available=[NSMutableArray array];
+    NSString *action=@"observe";
+    int result=-1;
+    if(windows.count==1 && [panel[@"windows"] count]==1) {
+        NSArray *labels=panel[@"windows"][0][@"labels"];
+        BOOL component=[labels containsObject:@"AXStaticText-components"];
+        for (NSString *s in labels) if ([s hasSuffix:@"-license"] || [s hasSuffix:@"-privacy"] ||
+           [s hasSuffix:@"-agree"] || [s hasSuffix:@"-sign in"]) component=NO;
+        int budget=160;
+        NSMutableArray *items=[NSMutableArray new];
+        controls((__bridge AXUIElementRef)windows.firstObject,items,0,&budget);
+        id optional=nil,skip=nil;
+        BOOL install=NO;
+        for(id raw in items) {
+            AXUIElementRef el=(__bridge AXUIElementRef)raw;
+            BOOL enabled=[field(el,kAXEnabledAttribute) boolValue];
+            BOOL checked=[field(el,kAXValueAttribute) boolValue];
+            BOOL check=[field(el,kAXRoleAttribute) isEqual:@"AXCheckBox"];
+            NSString *title=label(el);
+            if (title.length>100 || [title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"@/\\"]].location!=NSNotFound) title=@"";
+            if (!component) continue;
+            [available addObject:@{@"type":check?@"option":@"button",@"name":title,@"checked":@(checked),@"enabled":@(enabled)}];
+            if(!enabled) continue;
+            if(!check && [title localizedCaseInsensitiveContainsString:@"install"]) install=YES;
+            if(!check && [@[@"Skip",@"Not Now",@"Later",@"Skip for Now"] containsObject:title]) skip=raw;
+            if(check && checked && ([title localizedCaseInsensitiveContainsString:@"predictive"] ||
+                [title hasPrefix:@"iOS"] || [title hasPrefix:@"watchOS"] || [title hasPrefix:@"tvOS"] ||
+                [title hasPrefix:@"visionOS"])) optional=raw;
+        }
+        id chosen=skip ?: (install?optional:nil);
+        if(component && chosen) {
+            action=[@"Press " stringByAppendingString:label((__bridge AXUIElementRef)chosen)];
+            result=AXUIElementPerformAction((__bridge AXUIElementRef)chosen,kAXPressAction);
+        }
+    }
+    CFRelease(app);
+    NSData *data=[NSJSONSerialization dataWithJSONObject:@{@"count":@(windows.count),@"action":action,@"result":@(result),@"available":available} options:0 error:nil];
+    fwrite(data.bytes,1,data.length,stdout);
+    return 0;
+}}

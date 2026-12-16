@@ -48,7 +48,9 @@ def main():
         Path('out/ide.json').write_text(json.dumps(details,indent=2))
     details['open']=reply('open','-a',app,project)
     checkpoint=time.monotonic()
-    for sec in (4,12,22,34,52,64):
+    actions=[]
+    details['startup']=actions
+    for sec in (4,8,12,16,22,34,52,64):
         time.sleep(max(0,checkpoint+sec-time.monotonic()))
         if sec==22:
             details['xed']=reply('xcrun','xed','--project',project,'--line','2',source)
@@ -58,6 +60,15 @@ def main():
         state=dict(second=round(time.monotonic()-checkpoint,1),apps=peek(app,project),disk=projects(project))
         details['samples'].append(state)
         print('SAMPLE',state,flush=True)
+        if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<22:
+            pids=run('pgrep','-x','Xcode').stdout.split()
+            if len(pids)==1:
+                result=run('work/options',pids[0])
+                if result.returncode==0:
+                    step=json.loads(result.stdout)
+                    print('OPTIONAL_COMPONENTS',step,flush=True)
+                    actions.append(step)
+                    if step['result']==0:time.sleep(1)
         save()
     # Run the CLI only after observing the GUI. Do not attribute its results to the GUI.
     build=run('xcodebuild','-project',project,'-scheme','TrailStats','-configuration','Release',

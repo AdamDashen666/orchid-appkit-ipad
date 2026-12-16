@@ -23,6 +23,7 @@ jobs:
           (sw_vers; xcodebuild -version; xcrun xed --help || true) > out/environment.txt 2>&1
           ruby editor/example.rb
           xcrun clang -arch arm64 -fobjc-arc host/State.m -framework AppKit -framework CoreGraphics -framework Foundation -framework ApplicationServices -o work/state
+          xcrun clang -arch arm64 -fobjc-arc host/Options.m -framework AppKit -framework Foundation -framework ApplicationServices -o work/options
           python3 -u host/diagnose.py | tee out/session.log
       - uses: actions/upload-artifact@v4
         if: always()
