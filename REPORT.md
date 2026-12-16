@@ -52,6 +52,22 @@
 
 [49717425446](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49717425446) 从 Xcode 16.4 和 26.3 的主程序与 IDEKit 读取 333 个不同的强 AppKit 引用。在 18.5 的设备及模拟器 SDK 分别编译地址表，直接使用 Foundation 与 UIKit 均能解析 25 个，加上自写兼容框架后能解析 99 个。26.2 的模拟器实际加载这组地址，用 dladdr 观察到 76 个由 AppKitShim 提供，23 个由 UIFoundation 提供。未调用这些入口。第一轮 49716012512 有 5 个 Swift 名称被链接器转成可读格式，现通过切分和单独链接复核。host/verify_named.py 会交叉检查原始名称、链接器日志、导出清单和提供者。静态转发、真实链接与方法行为需要分别检查。
 
+[26.2 的有效对照 49720368647](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720368647) 在改进查询和首次画面确认后完成。七组结果与 26.5 一致。三版合计 21 组，只有完整转换的三组同时产生窗口和三次经应用自身确认的点击。Studio Sheets 在 [26.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49721474546) 也通过三次交互。
+
+| Xcode | 本组链接 SDK | IDEKit 强 AppKit 名称 | 系统解析 | 加兼容层后解析 | 未解析 |
+|---|---|---:|---:|---:|---:|
+| 16.4 | 18.5 | 329 | 25 | 98 | 231 |
+| 26.3 | 18.5 | 326 | 25 | 98 | 228 |
+| 26.6 | 26.5 | 326 | 25 | 98 | 228 |
+| 27.1 | 27.1 | 331 | 26 | 99 | 232 |
+| 27.2 | 27.1 | 328 | 26 | 99 | 229 |
+
+追加 [49720375678](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720375678) 和 [49721287620](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49721287620)。每台主机用当前默认 SDK 测同机所有样本。上表只计算各自 IDEKit，不包含弱引用和单独主程序。表内两种目标的数量相同。对照程序把每台主机上两个入口映像的名称去重，故与表内单行数量不同。27.2 模拟器的地址来自 76 个 AppKitShim 名称和 24 个 UIFoundation 名称。
+
+[完整启动器名称对照 49719825043](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49719825043) 中，Xcode 26.6 主程序共 32 个直接引用。SDK 链接通过 29 个，加入兼容层后 32 个全部能取到地址。单独链接 IDEApplication 仍失败，运行时能查到 NSApplication，查不到 IDEApplication。入口映像的符号清单不包含这项通过元数据寻找的主类。
+
+[49720970663](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720970663) 在 Mac 的 simctl spawn 子命令环境中对原版 Xcode 26.6 主程序单独发出执行请求。约 4 秒时观察到同路径进程，但没有 Mac 可见窗口，约 5.71 秒后命令退出 134，报告 Abort trap 信号 6。截图仍是模拟器桌面。没有得到足以判断具体中止原因的崩溃报告。两个自行编译的命令行对照均带模拟器环境变量，但 Mac 目标读到 macOS 26.7.3，模拟器目标读到 26.5。故不能把此调用、环境变量或 PID 当作原版 Xcode 在 iPadOS 加载的证据。
+
 ## 五版对照
 
 | Xcode | 设备 SDK | 桌面抽样映像 | 主程序权限键数 | IDEKit 的 AppKit 名称 | Studio Text 未匹配 | 递归映像 | 未匹配绝对路径 | 缺少的外部库与符号配对 | 强 AppKit 名称未匹配 |

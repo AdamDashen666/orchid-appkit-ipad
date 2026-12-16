@@ -2,6 +2,14 @@
 
 以下运行编号均来自 [公开的 GitHub Actions](https://github.com/AdamDashen666/orchid-appkit-ipad/actions)。构件会过期，实验用的日志、截图和离线检查工具随本机交付目录保留。每轮作业需按平台单看结果，不能只根据作业总状态下结论。
 
+## Orchid 0.13.0，build 18
+
+[49713627116](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49713627116) 的三个作业全部通过。构建使用提交 0702df2cf3f27811d09dcdd0683929de5f8f64ce，采用第三方固定版本 XTool 引擎。设备 IPA 为 179,281,880 字节，SHA-256 为 9062a425ce15ce6f94051457f466d298f9031ae1b99bd55470c61a2f098e4cca。Mac 与设备程序的 __text 均为 9,771,732 字节，SHA-256 为 281399d185652bad2ef740b53bfcd38959a6e650d64cabc9b382145c91ee9c3b。Windows 独立重复平台与加载命令转换，复核 177 个打包成员、90 个纯算术用例和 7 次合成重签。
+
+- AppKit 工程树增加了折叠、展开、按名称和路径搜索、无结果恢复，以及未保存时阻止切换文件。目录用于浏览，工程中的编译成员另行判断。
+- 26.2 的 11 英寸、18.5 和 27.2 的 13 英寸 M4 模拟器均通过。独立复核了相同模拟器程序、WASI 输出和五份导出结果。尚无物理 iPad 或 NB 助手的签名及启动结果。
+- 此版仍使用「文件」的本机文稿目录。后续导入功能的 [49717938937](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49717938937) 在三个托管 Mac 上通过工程目录、中文文件名、单文件、大小、无效文本与链接负例，两个 scheme 均能由原版 Xcode 构建。复测前的第一次尝试在工具路径比较阶段失败。这个独立测试不代表 build 18 有系统选择器。
+
 ## Orchid 0.12.0，build 16
 
 [运行 49707374498](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49707374498) 使用源码 0eeed8dce3fe2e7484429596ddc35b804b85f140，使用第三方固定版本的 XTool 原生编译器。桌面主程序和转换产物的 __text 均为 9,752,112 字节，SHA-256 为 29940c97a9b3f415e42ff21df4b67ab29995e63ed80e19812da63b71ba258a44。设备版 IPA 为 179,250,074 字节，SHA-256 为 78c03fd6eee9d92b0598007925fdd0b6c5849feaf03f3fc1fd60ffddc11416ad。

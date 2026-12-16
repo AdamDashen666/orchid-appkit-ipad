@@ -120,8 +120,26 @@ def main():
         from verify_named import export as named
         with tempfile.TemporaryDirectory() as tmp:
             target=Path(tmp)/'links.csv'
-            named(evidence/'Named',evidence/'Images',target)
+            named(evidence/'Named',evidence/'Images',target,full=(evidence/'Imports').is_dir())
             require(target.read_bytes()==(evidence/'Named/links.csv').read_bytes(),'link panel data mismatch')
+    if (evidence/'Direct').exists():
+        from verify_named import export as named
+        with tempfile.TemporaryDirectory() as tmp:
+            target=Path(tmp)/'direct.csv'
+            named(evidence/'Direct',evidence/'Images',target,loader=evidence/'Loader')
+            require(target.read_bytes()==(evidence/'Direct/direct.csv').read_bytes(),'launcher link discrepancy')
+    if (evidence/'Imports').exists():
+        from verify_research import workspace
+        from verify_grid import inspect as grid_case
+        grids=[grid_case(f.parent) for f in sorted((evidence/'Grid').glob('Grid-*/grid.json'))]
+        require(sorted(g[0]['runtime'] for g in grids)==['26.2','26.5','27.2'],'incomplete grid')
+        folders=sorted((evidence/'Imports').glob('Workspace-*'))
+        require(len(folders)==3,'missing workspace comparisons')
+        for folder in folders:
+            workspace(folder)
+            reading=(folder/'collection.log').read_text(encoding='utf-8')
+            for name in ['UNICODE_IMPORT Import-02/课程/main.swift','SINGLE_IMPORT Import-03/main.swift','IMPORT_COPY_PASS']:
+                require(name in reading,'missing import control '+name)
     if (evidence/'Failed-source-engine').exists():
         trial=evidence/'Failed-source-engine'
         evidence19=json.loads((trial/'failed-build19.json').read_bytes())
@@ -163,6 +181,9 @@ def main():
             require(actual['runtime']==case.name and ('11-inch' if case==main else '13-inch') in actual['device'],'wrong mock device or runtime')
             require((case/'Orchard-04.ipa').exists() and 'ORCHID_WORKSPACE_PASS' in (case/'ui.log').read_text(encoding='utf-8'),'missing workspace test')
             if build>=18:require((case/'File-Tree.png').stat().st_size>10000,'missing file tree')
+            if build>=20:
+                require('ORCHID_IMPORT_CANCEL_PASS' in (case/'ui.log').read_text(encoding='utf-8'),'missing picker checks')
+                require('IMPORT_COPY_PASS' in (evidence/'Compiler/collection.log').read_text(encoding='utf-8'),'missing copy tests')
         doc=json.loads((evidence/('Build-'+str(build)+'.json')).read_bytes())
         archive='Orchid-'+about['CFBundleShortVersionString']+'-build'+str(build)+'.zip'
         require(doc['headSha']==revisions[archive] and any(j['name']=='editor' and j['conclusion']=='success' for j in doc['jobs']),'build source mismatch')
