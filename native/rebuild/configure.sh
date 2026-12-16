@@ -42,7 +42,7 @@ cmake -S "$src/llvm-project/llvm" -B "$build" -G Ninja \
     -DCMAKE_Swift_FLAGS="-sdk $IOS_SDK -resource-dir $RUNTIME" \
     -DCMAKE_C_FLAGS_RELEASE="-Os -DNDEBUG" -DCMAKE_CXX_FLAGS_RELEASE="-Os -DNDEBUG" \
     -DCMAKE_INSTALL_NAME_TOOL="$(xcrun --find install_name_tool)" \
-    -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF \
+    -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DLLD_BUILD_TOOLS=OFF -DCMAKE_MACOSX_BUNDLE=OFF \
     -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_EXTERNAL_PROJECTS="cmark;swift;xtoolcompiler" \
     -DLLVM_EXTERNAL_CMARK_SOURCE_DIR="$src/cmark" -DLLVM_EXTERNAL_SWIFT_SOURCE_DIR="$src/swift" \
     -DLLVM_EXTERNAL_XTOOLCOMPILER_SOURCE_DIR="$PWD/native/rebuild/xtool/CompilerEngine" \

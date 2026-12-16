@@ -21,7 +21,15 @@ function sourceAt() {
     echo "Acquiring $project at $rev"
     local archive=$base/$name.tgz
     curl -fsSL --proto '=https' --proto-redir '=https' --retry 4 --retry-all-errors --connect-timeout 30 --max-time 900 "https://codeload.github.com/$project/tar.gz/$rev" -o "$archive"
+    local digest
+    case "$name" in
+      llvm-project) digest=70e6e342b9505d5cf912f3368620fe665eb8a177a1f5b843f31a253c1827d1c0;;
+      swift) digest=7b67785f8969cc765ad2300e6350cce0196bbe4f0386e24cdf8ae7524cc310b9;;
+      cmark) digest=1c51659bd47c34df1c8976f893adc43ba039a98f6eac4fa95d53d1e08ba6072a;;
+      *) echo "Unpinned archive"; return 2;;
+    esac
     shasum -a 256 "$archive" | tee -a out/archives.txt
+    echo "$digest  $archive" | shasum -a 256 -c -
     mkdir "$dst"
     local unpack=(tar -xzf "$archive" -C "$dst" --strip-components=1)
     if test "$name" = llvm-project; then
