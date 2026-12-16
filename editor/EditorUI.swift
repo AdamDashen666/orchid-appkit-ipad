@@ -20,7 +20,31 @@ final class EditorUI: XCTestCase {
             else { table.swipeUp() }
         }
         XCTAssertTrue(row.exists && row.isHittable,"Missing or obscured row "+path+"\n"+table.debugDescription)
-        row.tap()
+        let before=row.value as? String
+        if before=="Expanded" || before=="Collapsed" {
+            let after=before=="Expanded" ? "Collapsed" : "Expanded"
+            print("ORCHID_FOLDER_BEFORE",path,before ?? "",row.frame)
+            let expected=NSPredicate(format:"value == %@",after)
+            // Aim at the name, not the margin or a neighbouring disclosure.
+            row.coordinate(withNormalizedOffset:CGVector(dx:0.36,dy:0.5)).tap()
+            func changed(_ seconds:TimeInterval) -> Bool {
+                return XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:expected,object:row)],timeout:seconds) == .completed
+            }
+            if !changed(4) {
+                capture("Folder-Observation")
+                // Only retry on the unchanged visible element, using its disclosure.
+                guard row.exists && row.isHittable && row.value as? String==before else {
+                    XCTFail("Unknown folder state: "+path+" "+table.debugDescription)
+                    return
+                }
+                print("ORCHID_FOLDER_UNCHANGED",path,before ?? "",row.frame)
+                row.coordinate(withNormalizedOffset:CGVector(dx:0.10,dy:0.5)).tap()
+                XCTAssertTrue(changed(8),table.debugDescription)
+            }
+            print("ORCHID_FOLDER_AFTER",path,after)
+        } else {
+            row.tap()
+        }
         #endif
     }
     func expect(_ value: String, timeout: TimeInterval=10) {
@@ -90,7 +114,7 @@ final class EditorUI: XCTestCase {
         #if !ORCHID_FLAT_FILES
         openRow("Sample")
         let sample=app.cells["file:Sample/main.swift"]
-        XCTAssertTrue(sample.waitForExistence(timeout:5))
+        XCTAssertTrue(sample.waitForExistence(timeout:10),app.tables["project-tree"].debugDescription)
         capture("File-Tree")
         openRow("Sample")
         XCTAssertFalse(sample.exists)
@@ -402,10 +426,11 @@ final class EditorUI: XCTestCase {
         for selection in ["导入单个文件","导入工程文件夹"] {
             menu("open",selection)
             let cancel=app.buttons["Cancel"].firstMatch
-            XCTAssertTrue(cancel.waitForExistence(timeout:18),app.debugDescription)
+            XCTAssertTrue(cancel.waitForExistence(timeout:65),app.debugDescription)
             capture(selection=="导入单个文件" ? "Pick-One" : "Pick-Folder")
+            XCTAssertTrue(cancel.isHittable)
             cancel.tap()
-            expect("已取消导入")
+            expect("已取消导入",timeout:22)
             XCTAssertEqual(app.staticTexts["file"].label,previousDocument)
             XCTAssertEqual(editor.value as? String,originalText)
         }

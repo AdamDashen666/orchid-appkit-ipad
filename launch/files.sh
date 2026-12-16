@@ -65,6 +65,10 @@ xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -desti
 tail -36 out/ui.log
 xcrun simctl spawn "$id" log show --style compact --last 10m --predicate 'process == "MacProbe" AND (eventMessage BEGINSWITH "ORCHID_" OR eventMessage BEGINSWITH "FILES_")' > out/files-events.log || true
 cat out/files-events.log
+if [[ "$status" != 0 ]]; then
+    # Only status markers for this disposable simulation, no file contents.
+    xcrun simctl spawn "$id" log show --style compact --last 10m --predicate 'process == "MacProbe" AND (eventMessage CONTAINS "Picker" OR eventMessage CONTAINS "Presentation")' | tail -25 > out/ui-events.log || true
+fi
 xcrun xcresulttool export attachments --path work/Files.xcresult --output-path work/attachments || true
 xcrun simctl get_app_container "$id" org.localtest.macprobe.files data > work/container.txt
 python3 - <<'PY'

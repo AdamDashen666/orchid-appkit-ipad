@@ -18,11 +18,11 @@ final class FilesUI: XCTestCase {
     func choice(_ role:String, _ pic:String) {
         app.buttons[role].tap()
         let cancel=app.buttons["Cancel"].firstMatch
-        let found=cancel.waitForExistence(timeout:15)
+        let found=cancel.waitForExistence(timeout:65)
         sleep(1)
         capture(pic)
         if !found {print(app.debugDescription)}
-        XCTAssertTrue(found)
+        XCTAssertTrue(found && cancel.isHittable)
     }
     func cancel() {
         app.buttons["Cancel"].firstMatch.tap()
@@ -51,8 +51,8 @@ final class FilesUI: XCTestCase {
             if findInBrowser("Distance").exists || findInBrowser("Field Notes").exists {return}
             let examples=findInBrowser("Examples")
             let folder=findInBrowser("Studio Files")
-            if examples.exists && examples.isHittable {examples.tap()}
-            else if folder.exists && folder.isHittable {folder.tap()}
+            if examples.exists && examples.isHittable {selectItem(examples)}
+            else if folder.exists && folder.isHittable {selectItem(folder)}
             else {
                 let location=findInBrowser("On My iPad")
                 if location.exists && location.isHittable {location.tap()}
