@@ -41,10 +41,10 @@ def prepare():
     cli('git','-C',swift,'checkout','--detach','-q','FETCH_HEAD')
     require(cli('git','-C',swift,'rev-parse','HEAD')==rev,'source revision mismatch')
     shutil.copyfile(source/'Package.swift',sample/'Package.swift')
-    for n,d in [('ProjectTest','Model'),('ServiceTest','Service'),('PlanTest','Plan')]:
+    for n,d in [('ProjectTest','Model'),('ServiceTest','Service'),('PlanTest','Plan'),('OrchidBuild','App')]:
         (sample/d).mkdir()
         shutil.copyfile(source/(n+'.swift'),sample/d/(n+'.swift'))
-    shutil.copyfile(source/'Workbench.swift',sample/'Plan'/'Workbench.swift')
+    for d in ['Plan','App']:shutil.copyfile(source/'Workbench.swift',sample/d/'Workbench.swift')
     if (source/'Package.resolved').is_file():shutil.copyfile(source/'Package.resolved',sample/'Package.resolved')
     status=call('resolve',['xcrun','swift','package','resolve'],540)
     if status:status=call('resolve-retry',['xcrun','swift','package','resolve'],540)
@@ -63,12 +63,14 @@ def build(tag,product):
     if tag!='mac':
         sdkroot=cli('xcrun','--sdk',sdk,'--show-sdk-path')
         flags.extend(['-Xlinker','-syslibroot','-Xlinker',sdkroot])
+    if product=='OrchidBuild':
+        flags.extend(['-Xlinker','-rpath','-Xlinker','@executable_path/Frameworks'])
     step=tag+'-'+product
     status=call(step,flags+['--product',product],1700)
     if status:return None
     binary=Path(subprocess.check_output(flags+['--show-bin-path'],cwd=sample,text=True).strip())/product
     require(binary.is_file(),'missing executable')
-    if product=='PlanTest':
+    if product in ('PlanTest','OrchidBuild'):
         for folder in sorted(binary.parent.glob('*.bundle')):
             print('SWB_RESOURCE',folder.name,len(list(folder.rglob('*.xcspec'))))
     cli('codesign','--force','-s','-',binary)
@@ -82,6 +84,10 @@ def main():
     for directory in [out,work]:directory.mkdir(exist_ok=True)
     prepare()
     mode=os.getenv('ORCHID_SWB_SCOPE','sim')
+    if mode in ('app','app-sim','app-device'):
+        from app_build import pack
+        pack(mode,build,rev,source,swift,sample,out,work)
+        return
     require(mode in ['sim','device','mac','model','plan-sim','plan-mac','plan-device'],'unknown Swift Build scope')
     tag='sim' if mode=='model' else mode.split('-')[-1]
     if mode.startswith('plan-'):

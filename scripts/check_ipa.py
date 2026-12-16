@@ -50,11 +50,16 @@ def inspect(buf,main,component="shim"):
             path=buf[x+pos:x+l].split(b"\0")[0].decode()
             (rpaths if c==0x8000001c else paths).append(path)
             if c==13:ids.append(path)
-    require(platform==2 and minimum==version("16.0" if component=="OrcCC" else "17.0"),"unexpected platform or minimum OS")
+    require(platform==2 and minimum==version({"OrcCC":"16.0","OrchidBuild":"18.0"}.get(component,"17.0")),"unexpected platform or minimum OS")
     if component=="shim":
         require("@rpath/AppKitShim.framework/AppKitShim" in paths,"shim name mismatch")
     elif component in ("OrchidNative","OrcCC"):
         require("@rpath/OrcCC.framework/OrcCC" in paths,"native engine name mismatch")
+    elif component=="OrchidBuild":
+        require(main and not ids,"standalone Swift Build executable expected")
+        require("/System/Library/Frameworks/UIKit.framework/UIKit" in paths,"missing UIKit")
+        require(all(p.startswith(("/System/Library/Frameworks/","/usr/lib/")) for p in paths),"unexpected app dependency")
+        require(not any("/Users/" in s or "/Applications/" in s for s in rpaths),"host resource search path")
     elif component=="OrchidCheck":
         require(main and not ids,"diagnostic executable expected")
         for name in ("UIKit","Foundation"):
@@ -113,6 +118,14 @@ def check(file,signed):
         require(sum(i.file_size for i in z.infolist())<440000000 and z.testzip() is None,"oversized or corrupt probe")
         root,=[n[:-10] for n in names if n.startswith("Payload/") and n.count("/")==2 and n.endswith(".app/Info.plist")]
         info=plistlib.loads(z.read(root+"Info.plist"))
+        if info["CFBundleExecutable"]=="OrchidBuild":
+            from compare_signing import snapshot
+            app,=snapshot(file,signed)
+            require(info["MinimumOSVersion"]=="18.0","wrong Swift Build minimum OS")
+            require(sum(k.endswith(".xcspec") for k in app["resources"])>=100,"spec resources missing")
+            require("Notices.txt" in app["resources"],"no dependencies notice")
+            print("Checked the Swift Build app bundle. Apple trust and execution unverified.")
+            return
         if info["CFBundleExecutable"]=="OrchidCheck":
             from compare_signing import snapshot
             app,one,two=snapshot(file,signed)

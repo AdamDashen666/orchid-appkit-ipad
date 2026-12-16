@@ -12,5 +12,7 @@ let package=Package(
         .executableTarget(name:"ServiceTest",dependencies:[fromCore("SwiftBuild"),fromCore("SWBBuildService")],
             path:"Service",swiftSettings:[.swiftLanguageMode(.v5)]),
         .executableTarget(name:"PlanTest",dependencies:[fromCore("SwiftBuild"),fromCore("SWBBuildService"),fromCore("SWBProjectModel")],
-            path:"Plan",swiftSettings:[.swiftLanguageMode(.v5)])
+            path:"Plan",swiftSettings:[.swiftLanguageMode(.v5)]),
+        .executableTarget(name:"OrchidBuild",dependencies:[fromCore("SwiftBuild"),fromCore("SWBBuildService"),fromCore("SWBProjectModel")],
+            path:"App",swiftSettings:[.swiftLanguageMode(.v5)])
     ])
