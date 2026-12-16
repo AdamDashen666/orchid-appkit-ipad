@@ -2,6 +2,7 @@
 from pathlib import Path
 from install import cli, run, require, create, query_container
 from verify_check import pair
+from install_test import install_own
 import json, plistlib, shutil, subprocess, sys
 
 work=Path('work').resolve()
@@ -93,14 +94,14 @@ def inspect_ui(device,fixtures):
 def main():
     for p in (work,out):p.mkdir(exist_ok=True)
     require(cli('uname','-m')=='arm64','ARM64 Mac required')
-    (out/'host.txt').write_text(cli('xcodebuild','-version')+'\n')
+    (out/'host.txt').write_text(cli('xcodebuild','-version',timeout=180)+'\n')
     build()
     fixtures=[build(True,True),build(True)]
     device,info=create()
     try:
         (out/'selected.json').write_text(json.dumps(info,indent=2)+'\n')
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=440)
-        for app,_,_ in fixtures:cli('xcrun','simctl','install',device,app,timeout=130)
+        for app,_,_ in fixtures:install_own(device,app)
         inspect_ui(device,fixtures)
     finally:
         run('xcrun','simctl','shutdown',device)
