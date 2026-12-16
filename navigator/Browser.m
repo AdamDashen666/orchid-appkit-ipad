@@ -7,6 +7,9 @@ static void expect(BOOL ok,NSString *step) {
 #ifdef ORCHID_RICH
 #import "RichText.h"
 #endif
+#ifdef ORCHID_BINDINGS
+#import "Inspector.h"
+#endif
 @interface BrowserPane : NSView
 @property(weak) NSView *flexible;
 @property CGFloat top;
@@ -28,6 +31,9 @@ static void expect(BOOL ok,NSString *step) {
 @property(copy) NSString *root;
 @property(copy) NSArray *nodes;
 @property NSInteger expandedCount;
+#ifdef ORCHID_BINDINGS
+@property(strong) StudioInspector *inspector;
+#endif
 #ifdef ORCHID_RICH
 @property(strong) StudioChange *change;
 #endif
@@ -55,6 +61,30 @@ static void expect(BOOL ok,NSString *step) {
 - (void)willExpand:(NSNotification *)n {
     if (n.object==self.tree) self.expandedCount++;
 }
+#ifdef ORCHID_BINDINGS
+- (void)visibleSources:(NSArray<NSString *> *)paths {
+    NSMutableArray *source=[NSMutableArray array],*support=[NSMutableArray array];
+    for (NSString *path in paths) {
+        NSMutableArray *items=[path hasPrefix:@"Sources/Support/"]?support:source;
+        [items addObject:@{@"name":path.lastPathComponent,@"path":path}];
+    }
+    NSDictionary *group=@{@"name":@"Support",@"children":support};
+    if (support.count) [source addObject:group];
+    NSDictionary *folder=@{@"name":@"Sources",@"children":source};
+    for (NSDictionary *old in self.nodes) {
+        for (NSDictionary *child in old[@"children"]) if (child[@"children"]) [self.tree collapseItem:child];
+        [self.tree collapseItem:old];
+    }
+    self.nodes=@[folder];
+    [self.tree reloadData];
+    [self.tree expandItem:folder];
+    if (support.count) [self.tree expandItem:group];
+    expect(self.tree.numberOfRows==1+paths.count+(support.count?1:0),@"filtered rows");
+    NSInteger first=source.count>1?1:2;
+    [self.tree selectRowIndexes:[NSIndexSet indexSetWithIndex:first] byExtendingSelection:NO];
+    expect([self.title.stringValue isEqual:first==1?@"Water.swift":@"Controls.m"],@"first filtered file");
+}
+#endif
 - (void)outlineViewSelectionDidChange:(NSNotification *)n {
     NSDictionary *selected=[self.tree itemAtRow:self.tree.selectedRow];
     NSString *path=selected[@"path"];
@@ -134,7 +164,14 @@ static void expect(BOOL ok,NSString *step) {
     [split setPosition:266 ofDividerAtIndex:0];
     NSTextField *brand=[self label:@"Pulse" at:NSMakeRect(22,23,212,44) size:28 strong:YES parent:rail];
     brand.textColor=NSColor.systemIndigoColor;
+#ifdef ORCHID_BINDINGS
+    self.inspector=[StudioInspector new];
+    [self.inspector attach:rail paths:project.paths];
+    __weak FileBrowser *owner=self;
+    self.inspector.apply=^(NSArray *files){ [owner visibleSources:files]; };
+#else
     [self label:@"iPad   /   4 source files" at:NSMakeRect(23,66,225,26) size:14 strong:NO parent:rail];
+#endif
     NSOutlineView *tree=[[NSOutlineView alloc] initWithFrame:NSMakeRect(12,119,248,530)];
     self.tree=tree;
     NSTableColumn *column=[[NSTableColumn alloc] initWithIdentifier:@"source"];
@@ -149,6 +186,9 @@ static void expect(BOOL ok,NSString *step) {
     [rail addSubview:tree];
     rail.flexible=tree;
     rail.top=119;
+#ifdef ORCHID_BINDINGS
+    rail.top=158;
+#endif
     self.breadcrumb=[self label:@"" at:NSMakeRect(22,23,460,29) size:14 strong:NO parent:editor];
     self.title=[self label:@"" at:NSMakeRect(22,53,465,44) size:26 strong:YES parent:editor];
     self.length=[self label:@"" at:NSMakeRect(22,100,476,28) size:14 strong:NO parent:editor];
@@ -186,6 +226,9 @@ static void expect(BOOL ok,NSString *step) {
     [self.change selfTest];
 #endif
     NSLog(@"NAV_OUTLINE_PASS rows=%ld notifications=%ld file=%@",(long)tree.numberOfRows,(long)self.expandedCount,self.title.stringValue);
+#ifdef ORCHID_BINDINGS
+    [self.inspector selfTest];
+#endif
     if (mac) [NSApp terminate:nil];
 }
 @end

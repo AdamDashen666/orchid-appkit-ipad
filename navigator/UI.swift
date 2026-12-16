@@ -1,7 +1,9 @@
 import XCTest
 final class OutlineUI: XCTestCase {
     func testOutlineInBothOrientations() {
-        #if ORCHID_RICH
+        #if ORCHID_BINDINGS
+        let app = XCUIApplication(bundleIdentifier:"org.localtest.macprobe.bindings")
+        #elseif ORCHID_RICH
         let app = XCUIApplication(bundleIdentifier:"org.localtest.macprobe.rich")
         #else
         let app = XCUIApplication(bundleIdentifier:"org.localtest.macprobe.navigator")
@@ -31,6 +33,31 @@ final class OutlineUI: XCTestCase {
         let source=app.textViews["source"]
         XCTAssertGreaterThan(source.frame.height,screen.height*0.69)
         XCTAssertFalse(row("Excluded.swift").exists)
+        #if ORCHID_BINDINGS
+        let reset=app.buttons["filter-reset"]
+        let count=app.staticTexts["filter-status"]
+        let filters=app.segmentedControls.firstMatch
+        XCTAssertTrue(filters.waitForExistence(timeout:5))
+        XCTAssertTrue(count.label.contains("4 个文件"))
+        XCTAssertFalse(reset.isEnabled)
+        filters.buttons["Swift"].tap()
+        XCTAssertTrue(reset.isEnabled)
+        XCTAssertTrue(count.label.contains("Swift") && count.label.contains("2 个文件"))
+        XCTAssertFalse(row("Controls.m").exists)
+        XCTAssertTrue(row("Canvas.swift").exists)
+        row("Canvas.swift").tap()
+        expectText("enum Slot: Int32")
+        filters.buttons["C / ObjC"].tap()
+        XCTAssertFalse(row("Canvas.swift").exists)
+        XCTAssertTrue(row("Controls.m").exists && row("Progress.c").exists)
+        expectText("UIApplicationMain")
+        save("Filtered")
+        reset.tap()
+        XCTAssertFalse(reset.isEnabled)
+        XCTAssertTrue(count.label.contains("4 个文件"))
+        expectText("let milliliters = 250")
+        print("BINDING_INTERACTION_PASS 4 2 2 4 disabled enabled disabled")
+        #endif
         #if ORCHID_RICH
         app.buttons["locate"].tap()
         XCTAssertTrue(app.staticTexts["change-status"].label.contains("250 mL"))

@@ -23,7 +23,16 @@ if [[ "${ORCHID_RICH:-0}" == 1 ]]; then
 @end
 END
 fi
-xcrun --sdk macosx clang "$define" -fobjc-arc -target arm64-apple-macos14.0 -Wl,-headerpad_max_install_names -framework AppKit -framework Foundation navigator/Browser.m editor/Project.m -o work/MacProbe-mac
+defines=("$define")
+if [[ "${ORCHID_BINDINGS:-0}" == 1 ]]; then
+    test "$name" == rich
+    name=bindings
+    title="Studio Inspector"
+    product=StudioInspector
+    defines+=(-DORCHID_BINDINGS)
+    cat navigator/BindingBridge.m >> work/Combined.m
+fi
+xcrun --sdk macosx clang "${defines[@]}" -fobjc-arc -target arm64-apple-macos14.0 -Wl,-headerpad_max_install_names -framework AppKit -framework Foundation navigator/Browser.m editor/Project.m -o work/MacProbe-mac
 nm -um work/MacProbe-mac > out/imports.txt
 grep 'from AppKit' out/imports.txt
 otool -L work/MacProbe-mac > out/desktop-loads.txt
