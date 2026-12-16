@@ -10,7 +10,28 @@ static void inspect(AXUIElementRef el,int depth,int *budget,NSMutableDictionary 
     NSString *role=field(el,kAXRoleAttribute);
     if (!role) return;
     counts[role]=@([counts[role] intValue]+1);
-    if ([role isEqual:@"AXTextArea"] || [role isEqual:@"AXTextField"]) return;
+    if ([role isEqual:@"AXTextArea"]) {
+        // Return matches for two project fixtures only. No arbitrary text or file paths in the output.
+        NSString *s=field(el,kAXValueAttribute);
+        if ([s isKindOfClass:NSString.class] && s.length<1024) {
+            if ([s containsString:@"let hikes = [4, 7, 12, 19]"] && [s containsString:@"totalDistance(hikes)"])
+                [keywords addObject:@"sample-main-swift"];
+            if ([s containsString:@"func totalDistance(_ distances: [Int])"] && [s containsString:@"distances.reduce(0, +)"])
+                [keywords addObject:@"sample-distance-swift"];
+            if ([keywords containsObject:@"sample-main-swift"] || [keywords containsObject:@"sample-distance-swift"]) {
+                id selected=field(el,kAXSelectedTextRangeAttribute);
+                CFRange range={0,0};
+                if (selected && CFGetTypeID((__bridge CFTypeRef)selected)==AXValueGetTypeID() &&
+                    AXValueGetValue((__bridge AXValueRef)selected,kAXValueCFRangeType,&range) &&
+                    range.location>=0 && range.location<=s.length) {
+                    NSUInteger line=[[s substringToIndex:range.location] componentsSeparatedByString:@"\n"].count;
+                    [keywords addObject:[NSString stringWithFormat:@"sample-cursor-line-%lu",(unsigned long)line]];
+                }
+            }
+        }
+        return;
+    }
+    if ([role isEqual:@"AXTextField"]) return;
     NSArray *terms=@[@"install",@"download",@"components",@"license",@"agree",@"privacy",@"new in xcode",
         @"get started",@"start developing",@"choose",@"skip",@"cancel",@"continue",@"done",@"later",
         @"open",@"don't show",@"welcome",@"settings",@"account",@"sign in",@"quit",@"simulator",

@@ -13,14 +13,14 @@ static NSString *label(AXUIElementRef el) {
 static void controls(AXUIElementRef element,NSMutableArray *list,int depth,int *budget) {
     if (depth>15 || --*budget<0) return;
     NSString *role=field(element,kAXRoleAttribute);
-    if ([role isEqual:@"AXButton"] || [role isEqual:@"AXCheckBox"]) [list addObject:(__bridge id)element];
+    if ([role isEqual:@"AXButton"] || [role isEqual:@"AXCheckBox"] || [role isEqual:@"AXRadioButton"]) [list addObject:(__bridge id)element];
     for (id e in field(element,kAXChildrenAttribute)) {
         if(*budget<=0) break;
         controls((__bridge AXUIElementRef)e,list,depth+1,budget);
     }
 }
 int main(int argc,char **argv) { @autoreleasepool {
-    if(argc!=2 || ![NSProcessInfo.processInfo.environment[@"GITHUB_ACTIONS"] isEqual:@"true"] || !AXIsProcessTrusted()) return 2;
+    if(argc!=3 || ![NSProcessInfo.processInfo.environment[@"GITHUB_ACTIONS"] isEqual:@"true"] || !AXIsProcessTrusted()) return 2;
     pid_t pid=atoi(argv[1]);
     if (![[NSRunningApplication runningApplicationWithProcessIdentifier:pid].bundleIdentifier isEqual:@"com.apple.dt.Xcode"]) return 3;
     AXUIElementRef app=AXUIElementCreateApplication(pid);
@@ -31,9 +31,11 @@ int main(int argc,char **argv) { @autoreleasepool {
     int result=-1;
     if(windows.count==1 && [panel[@"windows"] count]==1) {
         NSArray *labels=panel[@"windows"][0][@"labels"];
-        BOOL component=[labels containsObject:@"AXStaticText-components"];
+        BOOL component=[labels containsObject:@"AXStaticText-components"] && !strcmp(argv[2],"components");
+        BOOL intelligence=[labels containsObject:@"AXStaticText-intelligence"] && [labels containsObject:@"AXStaticText-later"] &&
+            [labels containsObject:@"AXStaticText-settings"] && [panel[@"windows"][0][@"roles"][@"AXRadioButton"] intValue]==3;
         for (NSString *s in labels) if ([s hasSuffix:@"-license"] || [s hasSuffix:@"-privacy"] ||
-           [s hasSuffix:@"-agree"] || [s hasSuffix:@"-sign in"]) component=NO;
+           [s hasSuffix:@"-agree"] || [s hasSuffix:@"-sign in"]) component=intelligence=NO;
         int budget=160;
         NSMutableArray *items=[NSMutableArray new];
         controls((__bridge AXUIElementRef)windows.firstObject,items,0,&budget);
@@ -43,10 +45,15 @@ int main(int argc,char **argv) { @autoreleasepool {
             AXUIElementRef el=(__bridge AXUIElementRef)raw;
             BOOL enabled=[field(el,kAXEnabledAttribute) boolValue];
             BOOL check=[field(el,kAXRoleAttribute) isEqual:@"AXCheckBox"];
-            BOOL checked=check && [field(el,kAXValueAttribute) boolValue];
+            BOOL radio=[field(el,kAXRoleAttribute) isEqual:@"AXRadioButton"];
+            BOOL checked=(check||radio) && [field(el,kAXValueAttribute) boolValue];
             NSString *title=label(el);
             if (title.length>100 || [title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"@/\\"]].location!=NSNotFound) title=@"";
-            if (!component) continue;
+            if (intelligence && !component) {
+                [available addObject:@{@"type":radio?@"radio":@"button",@"name":title,@"checked":@(checked),@"enabled":@(enabled)}];
+                continue;
+            }
+            if (!component || radio) continue;
             [available addObject:@{@"type":check?@"option":@"button",@"name":title,@"checked":@(checked),@"enabled":@(enabled)}];
             if(!enabled) continue;
             if(!check && [title localizedCaseInsensitiveContainsString:@"install"]) install=YES;

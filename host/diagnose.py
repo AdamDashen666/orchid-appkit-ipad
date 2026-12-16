@@ -50,20 +50,23 @@ def main():
     checkpoint=time.monotonic()
     actions=[]
     details['startup']=actions
-    for sec in (4,6,8,10,12,14,16,18,20,22,34,52,64):
+    for sec in (4,6,8,10,12,14,16,18,20,22,24,26,28,32,38,44,50,56,64,70):
         time.sleep(max(0,checkpoint+sec-time.monotonic()))
-        if sec==22:
+        if sec==32:
             details['xed']=reply('xcrun','xed','--project',project,'--line','2',source)
             print('XED',details['xed'],flush=True)
-        if sec==52:
+        if sec==44:
+            details['distance']=reply('xcrun','xed','--project',project,'--line','2',project.parent/'Support/Distance.swift')
+        if sec==56:
             details['source']=reply('open','-a',app,source)
         state=dict(second=round(time.monotonic()-checkpoint,1),apps=peek(app,project),disk=projects(project))
         details['samples'].append(state)
         print('SAMPLE',state,flush=True)
-        if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<22 and sum(e['action']=='Press Continue' for e in actions)==0:
+        if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<32:
             pids=run('pgrep','-x','Xcode').stdout.split()
             if len(pids)==1:
-                result=run('work/options',pids[0])
+                mode='observe' if any(e['action']=='Press Continue' and e['result']==0 for e in actions) else 'components'
+                result=run('work/options',pids[0],mode)
                 if result.returncode==0:
                     step=json.loads(result.stdout)
                     print('OPTIONAL_COMPONENTS',step,flush=True)
