@@ -50,7 +50,7 @@ def main():
     checkpoint=time.monotonic()
     actions=[]
     details['startup']=actions
-    for sec in (4,8,12,16,22,34,52,64):
+    for sec in (4,6,8,10,12,14,16,18,20,22,34,52,64):
         time.sleep(max(0,checkpoint+sec-time.monotonic()))
         if sec==22:
             details['xed']=reply('xcrun','xed','--project',project,'--line','2',source)
@@ -60,7 +60,7 @@ def main():
         state=dict(second=round(time.monotonic()-checkpoint,1),apps=peek(app,project),disk=projects(project))
         details['samples'].append(state)
         print('SAMPLE',state,flush=True)
-        if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<22:
+        if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<22 and sum(e['action']=='Press Continue' for e in actions)==0:
             pids=run('pgrep','-x','Xcode').stdout.split()
             if len(pids)==1:
                 result=run('work/options',pids[0])

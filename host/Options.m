@@ -42,18 +42,19 @@ int main(int argc,char **argv) { @autoreleasepool {
         for(id raw in items) {
             AXUIElementRef el=(__bridge AXUIElementRef)raw;
             BOOL enabled=[field(el,kAXEnabledAttribute) boolValue];
-            BOOL checked=[field(el,kAXValueAttribute) boolValue];
             BOOL check=[field(el,kAXRoleAttribute) isEqual:@"AXCheckBox"];
+            BOOL checked=check && [field(el,kAXValueAttribute) boolValue];
             NSString *title=label(el);
             if (title.length>100 || [title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"@/\\"]].location!=NSNotFound) title=@"";
             if (!component) continue;
             [available addObject:@{@"type":check?@"option":@"button",@"name":title,@"checked":@(checked),@"enabled":@(enabled)}];
             if(!enabled) continue;
             if(!check && [title localizedCaseInsensitiveContainsString:@"install"]) install=YES;
-            if(!check && [@[@"Skip",@"Not Now",@"Later",@"Skip for Now"] containsObject:title]) skip=raw;
+            if(!check && [@[@"Skip",@"Not Now",@"Later",@"Skip for Now",@"Continue"] containsObject:title]) skip=raw;
             if(check && checked && ([title localizedCaseInsensitiveContainsString:@"predictive"] ||
                 [title hasPrefix:@"iOS"] || [title hasPrefix:@"watchOS"] || [title hasPrefix:@"tvOS"] ||
-                [title hasPrefix:@"visionOS"])) optional=raw;
+                [title hasPrefix:@"visionOS"] || (!title.length && [labels containsObject:@"AXStaticText-simulator"] &&
+                    [labels containsObject:@"AXStaticText-iOS"] && [labels containsObject:@"AXStaticText-macOS"]))) optional=raw;
         }
         id chosen=skip ?: (install?optional:nil);
         if(component && chosen) {

@@ -1,0 +1,100 @@
+"""Build self-authored lab iPad applications from sources on Windows.
+No system Apple headers, Apple SDKs, personal certificates or simulator are used.
+Uses the standard LLVM frontend, Mach-O LLD, and optionally rcodesign ad hoc.
+"""
+import argparse,hashlib,os,shutil,sys,subprocess,stat,struct,zipfile,plistlib,json
+from pathlib import Path
+from check_export import check_export
+from compare_signing import snapshot,compare
+from check_ipa import require
+from retag import commands
+
+def run(*args):
+    print('+',*(Path(a).name if Path(a).is_absolute() else a for a in map(str,args)),flush=True)
+    subprocess.run([str(a) for a in args],check=True,timeout=200)
+
+def package(bundle,output):
+    with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as archive:
+        files=sorted((x for x in bundle.rglob('*') if x.is_file()),key=lambda p:(0 if p.name=='Info.plist' else 1,p.name))
+        for path in files:
+            arc=zipfile.ZipInfo('Payload/'+bundle.name+'/'+path.relative_to(bundle).as_posix())
+            arc.compress_type=zipfile.ZIP_DEFLATED
+            arc.create_system=3
+            arc.external_attr=(0o100755 if path.name==bundle.stem else 0o100644)<<16
+            archive.writestr(arc,path.read_bytes())
+
+def object_check(path):
+    data=path.read_bytes()
+    require(struct.unpack_from('<I',data,12)[0]==1,'expected MH_OBJECT')
+    require([struct.unpack_from('<II',data,x+8) for c,x,l in commands(data) if c==0x32]==[(2,17<<16)],'wrong object platform')
+    print('IOS_OBJECT',path.name,len(data),hashlib.sha256(data).hexdigest())
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--clang',type=Path,required=True,help='zig.exe or clang.exe')
+    parser.add_argument('--lld',type=Path,required=True,help='rust-lld.exe or ld64.lld.exe')
+    parser.add_argument('--swift',type=Path,help='swift-frontend.exe from Swift.org 6.3.2')
+    parser.add_argument('--rcodesign',type=Path,help='optional local rcodesign.exe for bundle signing')
+    parser.add_argument('--dest',type=Path,default=Path('work/windows-app'))
+    parser.add_argument('--edited',type=Path,help='optional Score.swift exported by the CI demonstration')
+    args=parser.parse_args()
+    base=args.dest.resolve()
+    base.mkdir(parents=True,exist_ok=True)
+    require(not list(base.iterdir()),'use an empty output folder')
+    flags=[args.clang]
+    if args.clang.stem.lower()=='zig':flags.append('clang')
+    sdk=base/'Declarations'
+    run(sys.executable,'native/layout.py',sdk,'iphoneos')
+    modules=Path('work/oss-swift').resolve()
+    cases=[('OrchardC','Orchard',[Path('native/ScorePortable.c'),Path('native/WindowInteractive.m')])]
+    if args.swift:
+        run(sys.executable,'native/stdlib.py','--check',modules)
+        cases.append(('OrchardSwift','Orchard',[Path('native/ScoreStandard.swift'),Path('native/WindowInteractive.m')]))
+        cases.append(('PulseSwift','Pulse',sorted(x for x in Path('native/Pulse').rglob('*') if x.suffix in {'.swift','.c','.m'})))
+        if args.edited:cases.append(('Updated','Orchard',[args.edited,Path('native/WindowInteractive.m')]))
+    evidence=[]
+    for case,product,files in cases:
+        folder=base/case
+        folder.mkdir()
+        bundle=folder/(product+'.app')
+        bundle.mkdir()
+        binary=bundle/product
+        triple='arm64-apple-ios17.0'
+        compiled=[]
+        swift=[x for x in files if x.suffix=='.swift']
+        if swift:
+            obj=folder/'Swift.o'
+            run(args.swift,'-c','-target',triple,'-module-name','OrchidApp','-O','-resource-dir',modules,
+                '-module-cache-path',folder/'cache','-no-color-diagnostics','-parse-as-library','-o',obj,*swift)
+            object_check(obj)
+            compiled.append(obj)
+        for src in files:
+            if src.suffix=='.swift':continue
+            obj=folder/(src.stem+'.o')
+            run(*flags,'-target',triple,'-ffreestanding','-nostdinc','-O1','-fobjc-runtime=ios-17.0.0','-c',src,'-o',obj)
+            object_check(obj)
+            compiled.append(obj)
+        libs=['-L'+str(sdk/'device')]
+        if swift:libs+=['-L'+str(modules/'iphoneos'),'-lswiftCore']
+        lld=[args.lld]
+        if 'ld64' not in args.lld.name.lower():lld+=['-flavor','darwin']
+        run(*lld,'-arch','arm64','-platform_version','ios','17.0','17.0',*compiled,*libs,
+            '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',binary,'-adhoc_codesign')
+        info=plistlib.loads((sdk/'device/Child.plist').read_bytes())
+        info.update(CFBundleName=product,CFBundleDisplayName=product,CFBundleExecutable=product,
+                    CFBundleIdentifier='org.localtest.orchidchild'+('' if product=='Orchard' else '.'+product.lower()))
+        (bundle/'Info.plist').write_bytes(plistlib.dumps(info))
+        raw=base/(case+'-lld.ipa')
+        package(bundle,raw)
+        text=check_export(raw,False,product)
+        data=dict(case=case,product=product,inputs={path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in files},text=text)
+        if args.rcodesign:
+            run(args.rcodesign,'sign','--timestamp-url','none','--digest','sha256',bundle)
+            final=base/(case+'-resign.ipa')
+            package(bundle,final)
+            compare(snapshot(raw,editor_export=True),snapshot(final))
+            data['archive']=hashlib.sha256(final.read_bytes()).hexdigest()
+        evidence.append(data)
+        print('LOCAL_IOS_BUILD_PASS',case,text)
+    (base/'build.json').write_text(json.dumps(evidence,indent=2)+'\n',encoding='utf8')
+if __name__=='__main__':main()
