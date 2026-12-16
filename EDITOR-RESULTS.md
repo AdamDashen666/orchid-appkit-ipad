@@ -2,6 +2,18 @@
 
 以下运行编号均来自 [公开的 GitHub Actions](https://github.com/AdamDashen666/orchid-appkit-ipad/actions)。构件会过期，实验用的日志、截图和离线检查工具随本机交付目录保留。每轮作业需按平台单看结果，不能只根据作业总状态下结论。
 
+## Orchid 0.12.0，build 16
+
+[运行 49707374498](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49707374498) 使用源码 0eeed8dce3fe2e7484429596ddc35b804b85f140，使用第三方固定版本的 XTool 原生编译器。桌面主程序和转换产物的 __text 均为 9,752,112 字节，SHA-256 为 29940c97a9b3f415e42ff21df4b67ab29995e63ed80e19812da63b71ba258a44。设备版 IPA 为 179,250,074 字节，SHA-256 为 78c03fd6eee9d92b0598007925fdd0b6c5849feaf03f3fc1fd60ffddc11416ad。
+
+- 全部三个作业通过。M4 11 英寸 26.2、13 英寸 18.5、13 英寸 27.2 复用了同一个模拟器归档。5 个二进制哈希、WASM 及五次导出中对应的主程序代码段分别一致。
+- 在本机文稿目录内打开 Expedition.xcworkspace，选择 TrailStats 工程后运行得到 Total: 42 km。返回工作区再选择 Orchard，生成 Orchard-04.ipa。它与不经工作区选择生成的 Orchard-01.ipa 主程序代码段完全相同。三个系统上的 WASM SHA-256 均为 4016509c6776ad883abd9c31160cbca6bdccb8b0c807b61e78f21a1be95b6114。
+- Windows 独立重做 Mach-O 平台及加载命令转换并对照，重新打包后 177 个归档成员内容均未改变。90 个叶子函数算例、7 次合成签名测试、设备权限结构和损坏负例均已复核。实机和 NB 助手仍待测试。
+
+## 源码引擎实验
+
+[49698359740](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49698359740) 的第 3,706 步链接因 ELF 的 -z 参数失败，链接命令还包含 -lrt。修正仅作用于开源引擎构建副本，保留未定义符号报错，限制导出为 4 个入口。[49714659975](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49714659975) 用预装 Xcode 26.6 和缓存的前一轮对象完成 iPhoneOS 版动态库。经主机和 Windows 独立检查，解压后库的 SHA-256 为 a58a58621cb7d4490f8cc2f1ee5f50abc5956d28226fad6ebd86a7f990288ffb。__text 为 64,518,732 字节，平台编号 2，最低目标 iOS 16，使用 iPhoneOS 26.5 SDK。导出树和符号表的 Swift frontend、Clang frontend、LLD Mach-O 与版本入口地址一致。这个实验仅重建原生引擎，Swift/WASI 及其他预编译工具仍使用独立来源。当前版本是否嵌入重建库，请看各版本的记录。
+
 ## Orchid 0.11.2，build 14
 
 - 源码提交 7a25643b41cb3adc974f66c6f1264380c027ab77，对应 [运行 49691932109](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49691932109)。Mac AppKit 窗口实际出现，两文件 Swift 编译、链接和 WASI 运行获得 Total: 42 km。
@@ -19,6 +31,10 @@
 | 49700804485、49704747499、49707115833 | 五版原版 Xcode 在 Mac 桌面完成文件和光标确认、GUI 构建及独立命令行构建。26.3 的初次采样不完整，随后重测通过。 |
 | 49703401005 | 五版实际路径图与名称链接对照，包含 arm64e 依赖。首次部分作业因托管容量不足重跑。 |
 | 49706880388 | 三套预装的 Xcode 16.4、26.6、27.1 均识别工作区的两份方案并构建，命令行产物输出 Total: 42 km。独立读入器测试覆盖 Unicode、工程成员、过期清单、重复项、符号链接和数量限制。 |
+| 49708831029 | 26.2、27.2 的 Inspector 完成过滤、选取、绑定、富文本历史和旋转测试。 |
+| 49709293969、49711557322、49711564832 | 五版原版 Xcode 的安装与启动全部被拒，五次转换后的 MacProbe 均有成功的窗口和持续运行记录。 |
+| 49709301363 | 三组自写扩展对照。仅改变扩展标识符并重签，确认之前缀影响安装、进程与窗口。 |
+| 49713942560 | 26.5 七组条件比较。完整转换后界面及应用内标记均记录三次点击。 |
 | 49705696962 | 原版 Xcode 16.4 和 27.1 的模拟器安装均被内置扩展标识符检查拒绝。详细边界见研究报告。 |
 
 ## 仍需在物理设备上确认
