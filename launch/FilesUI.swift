@@ -39,7 +39,10 @@ final class FilesUI: XCTestCase {
         XCTAssertTrue(item.isHittable)
         let rect=item.frame
         print("FILES_SELECT",item.label,rect)
-        if rect.height > 105 && rect.width > 50 {
+        let title=item.staticTexts.firstMatch
+        if rect.height < 105 && title.exists && title.isHittable && title.label.count>0 {
+            title.tap()
+        } else if rect.height > 105 && rect.width > 50 {
             // In the remote Files panel a cell may have a different parent
             // frame in the accessibility tree. Use the observed screen rect.
             let appRect=app.frame
@@ -56,6 +59,15 @@ final class FilesUI: XCTestCase {
         var openedLocal=false
         var tried:[String:Int]=[:]
         func enter(_ cell:XCUIElement,_ key:String) -> Bool {
+            let expand=cell.buttons["DisclosureTriangle"].firstMatch
+            if cell.frame.height < 105 && expand.exists && expand.isHittable && tried["row-"+key]==nil {
+                print("FILES_EXPAND",key,expand.frame)
+                expand.tap()
+                sleep(2)
+                capture("Files-branch-"+key)
+                tried["row-"+key]=1
+                return true
+            }
             switch tried[key,default:0] {
             case 0:selectItem(cell)
             case 1:
@@ -84,7 +96,9 @@ final class FilesUI: XCTestCase {
             case 4:
                 capture("Files-row-"+key)
                 guard cell.exists && cell.isHittable && cell.frame.height < 105 else {return false}
-                cell.press(forDuration:0.14)
+                let label=cell.staticTexts.firstMatch
+                guard label.exists && label.isHittable else {return false}
+                label.doubleTap()
             default:return false
             }
             tried[key,default:0] += 1

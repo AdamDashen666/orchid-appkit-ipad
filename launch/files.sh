@@ -89,7 +89,7 @@ d=Path('work/attachments')
 if (d/'manifest.json').is_file():
     for case in json.loads((d/'manifest.json').read_bytes()):
         for item in case.get('attachments',[]):
-            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples']:
+            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples','branch-source','branch-examples','row-source','row-examples','list','modes']:
                 name='Files-'+key
                 if name in item.get('suggestedHumanReadableName',''):
                     shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')
