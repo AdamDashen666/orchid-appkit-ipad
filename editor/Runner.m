@@ -10,6 +10,9 @@
 @property (nonatomic,weak) NSView *host;
 @property (nonatomic,strong) WKWebView *browser;
 @property (nonatomic,strong) NSDictionary *pending;
+@property (nonatomic,strong) NSDictionary *snapshot;
+@property (nonatomic) BOOL retried,executing;
+@property (nonatomic) NSUInteger operations;
 @property (nonatomic,copy) void (^step)(NSString *,NSString *);
 @property (nonatomic,copy) void (^finish)(NSDictionary *);
 @property (nonatomic) NSInteger sequence;
@@ -34,16 +37,18 @@
     self.browser.navigationDelegate=nil;
     [self.browser stopLoading];
     [self.browser removeFromSuperview];
-    self.browser=nil; self.ready=NO; self.data=nil; self.resource=nil;self.exported=nil;
+    self.browser=nil; self.ready=NO; self.data=nil; self.resource=nil;self.exported=nil; self.operations=0;
 }
 - (void)dispose {
     [self.timer invalidate]; self.timer=nil;
     self.finish=nil; self.step=nil; self.pending=nil;
+    self.snapshot=nil;
     [self releasePage];
 }
 - (void)complete:(NSDictionary *)result {
     void (^finish)(NSDictionary *)=self.finish;
     self.finish=nil; self.step=nil; self.pending=nil;
+    self.snapshot=nil;
     [self.timer invalidate]; self.timer=nil;
     self.data=nil; self.resource=nil;self.exported=nil;
     if (finish) finish(result);
@@ -77,10 +82,26 @@
 }
 - (void)start:(NSDictionary *)job progress:(void (^)(NSString *,NSString *))step completion:(void (^)(NSDictionary *))finish {
     if (self.busy) { finish(@{@"ok":@NO,@"phase":@"engine",@"error":@"已有任务正在运行"}); return; }
+    self.retried=NO;
+    self.executing=NO;
+    self.snapshot=job.copy;
+    BOOL heavy=[job[@"mode"] isEqual:@"test"];
+    for (NSDictionary *file in job[@"files"]) {
+        NSString *content=file[@"content"];
+        if ([content containsString:@"import Foundation"] || [content containsString:@"import Testing"]) heavy=YES;
+    }
+    if (self.browser && (heavy || self.operations>=4)) {
+        NSLog(@"ORCHID worker recycle page after %lu tasks",(unsigned long)self.operations);
+        [self releasePage];
+    }
+    [self begin:job progress:step completion:finish];
+}
+- (void)begin:(NSDictionary *)job progress:(void (^)(NSString *,NSString *))step completion:(void (^)(NSDictionary *))finish {
     self.sequence++;
+    self.operations++;
     self.exported=[job[@"mode"] isEqual:@"build"]?[NSMutableData new]:nil;
     self.step=step; self.finish=finish; self.pending=job;
-    [self timeoutAfter:120];
+    [self timeoutAfter:150];
     if (self.ready) { [self submit]; return; }
     WKWebViewConfiguration *config=[WKWebViewConfiguration new];
     config.websiteDataStore=WKWebsiteDataStore.nonPersistentDataStore;
@@ -94,7 +115,24 @@
     [self.browser loadFileURL:url allowingReadAccessToURL:self.base];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
-    if (view==self.browser) [self fail:@"系统已回收编译进程，请减小工程并重试"];
+    if (view!=self.browser) return;
+    if (!self.busy) { [self releasePage]; return; }
+    // Only replay an immutable snapshot of a pre-execution compile. The program,
+    // test and writing of an exported file must never be run a second time.
+    if (!self.retried && !self.executing && self.snapshot && !self.exported.length) {
+        self.retried=YES;
+        NSInteger token=++self.sequence;
+        [self releasePage];
+        [self.timer invalidate];self.timer=nil;
+        NSLog(@"ORCHID worker recycle after system termination");
+        if (self.step) self.step(@"recycle",@"system");
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW,NSEC_PER_SEC),dispatch_get_main_queue(),^{
+            if (self.busy && self.sequence==token && self.snapshot)
+                [self begin:self.snapshot progress:self.step completion:self.finish];
+        });
+        return;
+    }
+    [self fail:@"系统已回收编译进程，请减小工程并重试"];
 }
 - (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)nav withError:(NSError *)err {
     if (view==self.browser) [self fail:err.localizedDescription];
@@ -150,7 +188,8 @@
     if ([type isEqual:@"progress"]) {
         NSString *phase=body[@"phase"];
         NSLog(@"ORCHID worker %@ %@ %@ms",phase,body[@"detail"],body[@"ms"]);
-        if ([phase isEqual:@"run"]) [self timeoutAfter:15];
+        if ([phase isEqual:@"prepare"]) self.executing=YES;
+        if ([phase isEqual:@"run"]) { self.executing=YES; [self timeoutAfter:15]; }
         if (self.step) self.step(phase,body[@"detail"] ?: @"");
     } else if ([type isEqual:@"result"]) {
         NSDictionary *r=body[@"res"];

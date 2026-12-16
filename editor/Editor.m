@@ -347,7 +347,7 @@ static BOOL desktopSmoke(void) {
     [self.runner start:job progress:^(NSString *phase,NSString *detail) {
         Desk *desk=weakDesk;
         NSDictionary *messages=@{@"frontend":@"加载 Swift 编译器",@"sdk":@"装载标准库",@"foundation":@"装载 Foundation",@"macros":@"装载 Swift 宏",@"sourcekit":@"查询 SourceKit",@"check":@"检查类型",@"compile":@"编译",@"linker":@"加载链接器",@"link":@"链接 WebAssembly",@"prepare":@"准备本地程序",@"run":@"执行程序"};
-        NSString *step=messages[phase] ?: phase;
+        NSString *step=[phase isEqual:@"recycle"]?@"正在重建编译环境":messages[phase] ?: phase;
         if ([phase isEqual:@"compile"]) step=[NSString stringWithFormat:@"%@ %@",step,detail];
         if ([phase isEqual:@"run"]) [desk update:@"正在运行 · 可停止"];
         desk.console.string=[step stringByAppendingString:@"…"];

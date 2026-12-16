@@ -152,9 +152,9 @@ export function createEngine({load, progress=()=>{}, onBinary=()=>{}}) {
     const wasm=readFile(root,PROGRAM_PATH);
     res.bytes=wasm.byteLength;
     stage('prepare',String(res.bytes));
-    const program=await WebAssembly.compile(wasm);
     onBinary(wasm);
     if (mode==='build') return {...res,ok:true,phase:'built',totalMs:elapsed(t)};
+    const program=await WebAssembly.compile(wasm);
     stage('run',String(res.bytes));
     const start=performance.now();
     res.phase='run';
