@@ -6,20 +6,30 @@ extern const unsigned orchidCount;
 extern const char *const orchidNames[];
 extern const void *const orchidEntries[];
 @interface LinkPanel : UIResponder <UIApplicationDelegate>
-@property(nonatomic,strong) UIWindow *window;
 @end
 @implementation LinkPanel
 - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+    NSLog(@"PANEL_DID_LAUNCH");
+    return YES;
+}
+@end
+@interface LinkPanelScene : UIResponder <UIWindowSceneDelegate>
+@property(nonatomic,strong) UIWindow *window;
+@end
+@implementation LinkPanelScene
+- (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
+    if (![scene isKindOfClass:UIWindowScene.class]) return;
+    NSLog(@"PANEL_SCENE_CONNECTED");
     NSMutableDictionary *images=[NSMutableDictionary dictionary];
     for (unsigned i=0;i<orchidCount;i++) {
         Dl_info info={0};
         if (!orchidEntries[i] || !dladdr(orchidEntries[i],&info) || !info.dli_fname) {
-            NSLog(@"UNRESOLVED_LINK %s",orchidNames[i]); return NO;
+            NSLog(@"UNRESOLVED_LINK %s",orchidNames[i]); return;
         }
         images[@(orchidNames[i])]=[@(info.dli_fname) lastPathComponent];
     }
-    if (images.count!=orchidCount) return NO;
-    self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+    if (images.count!=orchidCount) return;
+    self.window=[[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     UIViewController *vc=[UIViewController new];
     vc.view.backgroundColor=UIColor.systemBackgroundColor;
     UILabel *label=[UILabel new];
@@ -34,10 +44,9 @@ extern const void *const orchidEntries[];
     [self.window makeKeyAndVisible];
     NSURL *folder=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     NSData *json=[NSJSONSerialization dataWithJSONObject:images options:NSJSONWritingSortedKeys error:NULL];
-    if (![json writeToURL:[folder URLByAppendingPathComponent:@"providers.json"] atomically:YES]) return NO;
+    if (![json writeToURL:[folder URLByAppendingPathComponent:@"providers.json"] atomically:YES]) {NSLog(@"PANEL_WRITE_FAILED"); return;}
     NSLog(@"PANEL_CLASS_LOOKUP AppKit=%d principal=%d",NSClassFromString(@"NSApplication")!=Nil,NSClassFromString(@"IDEApplication")!=Nil);
     NSLog(@"LINK_PANEL_READY %u",orchidCount);
-    return YES;
 }
 @end
 int main(int argc,char **argv) {

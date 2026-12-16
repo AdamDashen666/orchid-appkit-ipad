@@ -88,6 +88,9 @@ def interactive(names):
     info=dict(CFBundleIdentifier=ident,CFBundleExecutable='LinkPanel',CFBundleName='LinkPanel',
               CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',UIDeviceFamily=[2],
               MinimumOSVersion='17.0',CFBundleSupportedPlatforms=['iPhoneSimulator'],UILaunchScreen={})
+    info['UIApplicationSceneManifest']=dict(UIApplicationSupportsMultipleScenes=False,
+        UISceneConfigurations=dict(UIWindowSceneSessionRoleApplication=[
+            dict(UISceneConfigurationName='Default',UISceneDelegateClassName='LinkPanelScene')]))
     (folder/'Info.plist').write_bytes(plistlib.dumps(info))
     missing,msg=probe(names,'iphonesimulator',True,folder/'LinkPanel')
     require(not missing,msg[:250])
@@ -98,15 +101,24 @@ def interactive(names):
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=410)
         cli('xcrun','simctl','install',device,folder,timeout=260)
         path=(OUT/'panel.log').resolve()
-        cli('xcrun','simctl','launch','--stderr='+str(path),device,ident,timeout=270)
+        start=time.time()
+        launch=cli('xcrun','simctl','launch','--stderr='+str(path),device,ident,timeout=270)
+        pid=re.search(re.escape(ident)+r':\s+([0-9]+)',launch)
+        require(pid,'no panel launch response')
+        print('PANEL_PID',pid[1],flush=True)
         r,_=query_container(device,ident,'data')
         require(r.returncode==0,'no simulator data container')
         data=Path(r.stdout.strip())
         require(data.is_absolute() and device.lower() in str(data).lower(),'unexpected test container')
         result=data/'Documents/providers.json'
-        for _ in range(46):
+        for _ in range(120):
             if result.is_file():break
             time.sleep(1)
+        if not result.is_file():
+            from stock_entry import crashes
+            print('PANEL_EXIT',run('ps','-p',pid[1],'-o','comm=').returncode,flush=True)
+            print('PANEL_REPORTS',crashes(folder/'LinkPanel',start),flush=True)
+            run('xcrun','simctl','io',device,'screenshot','out/panel.png',timeout=160)
         require(result.is_file(),'panel failed '+(path.read_text()[:420] if path.exists() else 'no stderr'))
         providers=json.loads(result.read_bytes())
         require(sorted(providers)==names,'incorrect runtime bind set')
