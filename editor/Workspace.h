@@ -5,6 +5,12 @@
 @property(copy) NSData *baseline;
 @property(copy) NSString *failure;
 @property(readonly) BOOL isProject;
+@property(readonly) BOOL isCollection;
+@property(copy) NSArray<NSString *> *projects;
+@property(copy) NSDictionary<NSString *,NSData *> *projectMetadata;
+@property(copy) NSString *lastCollection;
+- (NSString *)workspaceExample;
+- (NSString *)chooseProject:(NSString *)path;
 @property(readonly) BOOL isNative;
 @property(copy) NSString *nativeManifest;
 @property(copy) NSString *nativeProduct;

@@ -1,0 +1,31 @@
+name: Multi-project workspace controls
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-workspace:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the local reader with the Apple build system
+        shell: bash
+        run: |
+          mkdir -p out work
+          test "$(uname -m)" = arm64
+          (sw_vers; xcodebuild -version; swiftc --version) > out/environment.txt
+          xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -fsyntax-only editor/Editor.m
+          bash editor/collection.sh 2>&1 | tee out/collection.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Workspace-${{ matrix.runner }}
+          path: out/
+          retention-days: 7

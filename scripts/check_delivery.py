@@ -1,6 +1,6 @@
 """Check the extracted Orchid lab release without network access. Run with Python 3.10+."""
 from pathlib import Path
-import argparse,json,hashlib,subprocess,zipfile,sys,shutil,re,struct,plistlib
+import argparse,json,hashlib,subprocess,zipfile,sys,shutil,re,struct,plistlib,tempfile
 sys.dont_write_bytecode=True
 from compare_signing import compare,snapshot
 from check_ipa import require
@@ -56,16 +56,39 @@ def main():
     sys.path.insert(0,str(root/'Tools'))
     from windows_pair import check
     from verify_host import inspect
+    from verify_text import verify as text_probe
     from retest import check as retest
     from engine_inspect import read as read_engine,inspect as engine_abi
     main=root/'Evidence/Simulator/26.2'
     retest(main)
     for folder in sorted(main.parent.iterdir()):
         if folder.is_dir() and folder!=main:retest(folder,main)
-    for folder in sorted((root/'Evidence/Stock-Xcode').glob('*/ide.json')):
+    evidence=root/'Evidence'
+    texts=evidence/'RichText'
+    first=texts/'Text-macos-15'
+    second=texts/'Text-xcode-27'
+    for item in (first,second):text_probe(item)
+    for f in ['iphoneos-exports.txt','forwarded.txt']:
+        require((first/f).read_bytes()==(second/f).read_bytes(),'different bridge exports')
+    require((first/'StudioText-resign.ipa').read_bytes()==(root/'Compatibility/StudioText-resign.ipa').read_bytes(),'unexpected text application')
+    hosts=[]
+    for folder in sorted((evidence/'Stock-Xcode').glob('*/ide.json')):
         gui='guiBuild' in json.loads(folder.read_bytes())
         report=inspect(folder.parent,gui)
+        require(gui and report==json.loads((folder.parent/'result.json').read_bytes())[0],'unverified GUI evidence')
+        hosts.append(report['version'])
         print('HOST_IDE_EVIDENCE',report['version'],'Product Build',gui,'CLI',report['cli'])
+    loader=evidence/'Loader'
+    if (loader/'intersection.json').exists():
+        import verify_types,verify_loader
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch=Path(tmp)
+            verify_loader.summarize(loader,first/'iphoneos-exports.txt',scratch)
+            if (loader/'declared-apis.csv').exists():
+                require(sorted(hosts)==verify_types.VERSIONS,'missing GUI run')
+                verify_types.export(verify_types.evaluate(evidence/'Stock-Xcode',loader),scratch/'declared-apis.csv')
+            for f in scratch.iterdir():
+                require(f.read_text(encoding='utf-8-sig')==(loader/f.name).read_text(encoding='utf-8-sig'),'loader discrepancy '+f.name)
     instructions(root)
     embedded,packaged=read_engine(root/'IPA/Orchid-resign.ipa')
     actual=engine_abi(embedded,packaged=packaged)
@@ -80,9 +103,11 @@ def main():
     for name,base in [('Orchard-01','Orchard'),('Orchard-02','Orchard'),('Orchard-03','Updated'),('Pulse-01','Pulse')]:
         compare(snapshot(root/'Examples'/(name+'.ipa'),editor_export=True),signed[base+'-resign.ipa'])
     check(root/'Windows/Products',root/'Windows/Mac-tests',emulate=opts.emulate,read_only=True)
+    revisions=json.loads((root/'Source/revisions.json').read_bytes())
     for f in (root/'Source').glob('*.zip'):
         with zipfile.ZipFile(f) as archive:
             require(archive.testzip() is None and re.fullmatch(b'[a-f0-9]{40}',archive.comment),'broken source archive')
+            require(archive.comment.decode()==revisions[f.name],'incorrect source revision '+f.name)
             print('SOURCE_ARCHIVE',f.name,archive.comment.decode())
     if opts.wasi:
         require(shutil.which('node'),'Node required for --wasi')

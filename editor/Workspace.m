@@ -1,5 +1,6 @@
 #import "Workspace.h"
 #import "Project.h"
+#import "Collection.h"
 static const NSUInteger limit=256*1024;
 static BOOL allowed(NSString *name) {
     return [@[@"swift",@"txt",@"md",@"h",@"c",@"m",@"cpp",@"json",@"py",@"js"] containsObject:name.pathExtension.lowercaseString];
@@ -45,7 +46,7 @@ static BOOL allowed(NSString *name) {
         NSDictionary *a=en.fileAttributes;
         BOOL hidden=[name.lastPathComponent hasPrefix:@"."];
         if ([a.fileType isEqual:NSFileTypeDirectory]) {
-            if (!hidden && [name.pathExtension.lowercaseString isEqual:@"xcodeproj"]) {
+            if (!hidden && [@[@"xcodeproj",@"xcworkspace"] containsObject:name.pathExtension.lowercaseString]) {
                 [list addObject:name];[en skipDescendants];
             } else if (hidden || name.pathComponents.count>=7 || [@[@"DerivedData",@"build",@"xcuserdata"] containsObject:name.lastPathComponent]) [en skipDescendants];
         } else if (!hidden && [a.fileType isEqual:NSFileTypeRegular] && allowed(name)) [list addObject:name];
@@ -55,8 +56,9 @@ static BOOL allowed(NSString *name) {
 - (NSData *)read:(NSString *)name {
     self.failure=@"文件不可用，请刷新";
     BOOL project=[name.lastPathComponent isEqual:@"project.pbxproj"] && [name.stringByDeletingLastPathComponent.pathExtension.lowercaseString isEqual:@"xcodeproj"];
-    NSUInteger maximum=project?1048576:limit;
-    if (!name.length || name.isAbsolutePath || [name.pathComponents containsObject:@".."] || (!project && !allowed(name))) return nil;
+    BOOL collection=[name.lastPathComponent isEqual:@"contents.xcworkspacedata"] && [name.stringByDeletingLastPathComponent.pathExtension.lowercaseString isEqual:@"xcworkspace"];
+    NSUInteger maximum=collection?131072:(project?1048576:limit);
+    if (!name.length || name.isAbsolutePath || [name.pathComponents containsObject:@".."] || (!collection && !project && !allowed(name))) return nil;
     NSString *p=self.root;
     for (NSString *part in name.pathComponents) {
         p=[p stringByAppendingPathComponent:part];
@@ -65,7 +67,7 @@ static BOOL allowed(NSString *name) {
     }
     NSDictionary *a=[NSFileManager.defaultManager attributesOfItemAtPath:p error:nil];
     if (![a.fileType isEqual:NSFileTypeRegular]) return nil;
-    self.failure=project?@"工程文件超过 1 MiB":@"文件超过 256 KB";
+    self.failure=collection?@"工作区清单超过 128 KiB":(project?@"工程文件超过 1 MiB":@"文件超过 256 KB");
     if (a.fileSize>maximum) return nil;
     NSError *error=nil;
     NSData *data=[NSData dataWithContentsOfFile:p options:0 error:&error];
@@ -73,7 +75,8 @@ static BOOL allowed(NSString *name) {
     else if (data.length<=maximum) { self.failure=nil; return data; }
     return nil;
 }
-- (BOOL)isProject {return [self.path.pathExtension.lowercaseString isEqual:@"xcodeproj"];}
+- (BOOL)isCollection {return [self.path.pathExtension.lowercaseString isEqual:@"xcworkspace"];}
+- (BOOL)isProject {return self.isCollection || [self.path.pathExtension.lowercaseString isEqual:@"xcodeproj"];}
 - (BOOL)isNative { return self.nativeManifest.length!=0; }
 - (OrchidProject *)parseProject:(NSData *)data path:(NSString *)path {
     NSString *folder=path.stringByDeletingLastPathComponent;
@@ -84,6 +87,9 @@ static BOOL allowed(NSString *name) {
     self.nativeProduct=nil;
     self.nativeBaseline=nil;
     self.memberPaths=nil;
+    self.projects=nil;
+    self.projectMetadata=nil;
+    if (self.isCollection) return;
     if (self.isProject) {
         OrchidProject *project=[self parseProject:self.baseline path:self.path];
         self.memberPaths=project.paths;
@@ -122,9 +128,15 @@ static BOOL allowed(NSString *name) {
     }
 }
 - (NSString *)nativeExample {return [self example:@"Orchard" directory:@"Examples" first:@"Score.swift"];}
+- (NSString *)workspaceExample {
+    return [self copySample:@"Expedition" directory:@"Expedition" first:@"Expedition.xcworkspace"];
+}
 - (NSString *)pulseExample {return [self example:@"Pulse" directory:@"Pulse" first:@"Sources/Water.swift"];}
 - (NSString *)example:(NSString *)name directory:(NSString *)source first:(NSString *)first {
-    NSString *template=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:[@"Native" stringByAppendingPathComponent:source]];
+    return [self copySample:name directory:[@"Native" stringByAppendingPathComponent:source] first:first];
+}
+- (NSString *)copySample:(NSString *)name directory:(NSString *)source first:(NSString *)first {
+    NSString *template=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:source];
     NSFileManager *fm=NSFileManager.defaultManager;
     for (int i=1;i<=999;i++) {
         NSString *folder=[NSString stringWithFormat:@"%@-%02d",name,i];
@@ -134,7 +146,7 @@ static BOOL allowed(NSString *name) {
         if (![fm copyItemAtPath:template toPath:dest error:&error]) { self.failure=error.localizedDescription;return nil; }
         self.failure=nil;return [folder stringByAppendingPathComponent:first];
     }
-    self.failure=@"请先整理原生示例";return nil;
+    self.failure=@"请先整理示例工程";return nil;
 }
 - (NSDictionary *)nativeSources:(NSString *)current {
     if (!self.isNative) { self.failure=@"请打开原生示例";return nil; }
@@ -168,7 +180,50 @@ static BOOL allowed(NSString *name) {
     self.failure=nil;
     return sources;
 }
+- (NSString *)openCollection:(NSString *)name {
+    NSData *data=[self read:[name stringByAppendingPathComponent:@"contents.xcworkspacedata"]];
+    if (!data) return nil;
+    NSArray *members=[OrchidCollection projects:data];
+    if (!members) {self.failure=@"仅支持最多 16 个本地工程的工作区，请检查路径和格式";return nil;}
+    NSString *folder=name.stringByDeletingLastPathComponent;
+    NSMutableArray *paths=[NSMutableArray array];
+    NSMutableDictionary *baselines=[NSMutableDictionary dictionary];
+    NSMutableString *info=[NSMutableString stringWithFormat:@"// Xcode 工作区  ·  只读\n\n%lu 个工程\n",(unsigned long)members.count];
+    NSUInteger total=0;
+    for (NSString *relative in members) {
+        NSString *path=folder.length?[folder stringByAppendingPathComponent:relative]:relative;
+        NSData *meta=[self read:[path stringByAppendingPathComponent:@"project.pbxproj"]];
+        if (!meta) {self.failure=[@"无法读取工程 " stringByAppendingString:relative];return nil;}
+        total+=meta.length;
+        if (total>4194304) {self.failure=@"工作区内工程清单总计最多 4 MiB";return nil;}
+        OrchidProject *member=[self parseProject:meta path:path];
+        if (!member) {self.failure=[@"无效的工程 " stringByAppendingString:relative];return nil;}
+        [paths addObject:path];
+        baselines[path]=meta;
+        [info appendFormat:@"\n%lu. %@\n   %@  ·  %@\n",(unsigned long)paths.count,relative,member.name ?: @"未选择目标",
+            member.note ?: (member.native?@"iPadOS · 导出 IPA":@"WASI · 本地运行")];
+        if (!member.note) for (NSString *source in member.paths) [info appendFormat:@"   %@\n",source];
+    }
+    [info appendString:@"\n点「选工程」切换到成员，再运行或打包。\n「工具」中的「返回工作区」可切换项目。\n仅按单个目标读取源文件，不执行跨工程构建、脚本或方案。\n"];
+    self.path=name;self.baseline=data;
+    [self findTarget];
+    self.projects=paths;
+    self.lastCollection=name;
+    self.projectMetadata=baselines;
+    self.failure=nil;
+    return info;
+}
+- (NSString *)chooseProject:(NSString *)path {
+    if (!self.isCollection || ![self.projects containsObject:path]) {self.failure=@"请选择工作区中的工程";return nil;}
+    NSData *xml=[self read:[self.path stringByAppendingPathComponent:@"contents.xcworkspacedata"]];
+    if (![self.baseline isEqual:xml]) { self.failure=@"工作区已变动，请刷新";return nil; }
+    NSData *pbx=[self read:[path stringByAppendingPathComponent:@"project.pbxproj"]];
+    if (![self.projectMetadata[path] isEqual:pbx]) { self.failure=@"成员工程已变动，请刷新";return nil; }
+    self.failure=nil;
+    return path;
+}
 - (NSString *)open:(NSString *)name {
+    if ([name.pathExtension.lowercaseString isEqual:@"xcworkspace"]) return [self openCollection:name];
     if ([name.pathExtension.lowercaseString isEqual:@"xcodeproj"]) {
         NSData *data=[self read:[name stringByAppendingPathComponent:@"project.pbxproj"]];
         if (!data) return nil;
@@ -235,6 +290,7 @@ static BOOL allowed(NSString *name) {
     self.failure=@"请先整理草稿文件"; return nil;
 }
 - (NSDictionary *)taskForProject:(NSString *)mode {
+    if (self.isCollection) {self.failure=@"请先选择工作区中的工程";return nil;}
     if (self.isNative) {self.failure=@"原生工程请点打包";return nil;}
     if (![@[@"run",@"check",@"build",@"test"] containsObject:mode]) {self.failure=@"请在源码中使用此功能";return nil;}
     NSData *data=[self read:[self.path stringByAppendingPathComponent:@"project.pbxproj"]];

@@ -99,6 +99,10 @@ static BOOL desktopSmoke(void) {
         NSMenuItem *item=[toolsMenu addItemWithTitle:entry[0] action:@selector(useTool:) keyEquivalent:@""];
         item.target=self; item.representedObject=entry[1];
     }
+    NSMenuItem *workspace=[toolsMenu addItemWithTitle:@"新建工作区示例" action:@selector(newCollection:) keyEquivalent:@""];
+    workspace.target=self;
+    NSMenuItem *back=[toolsMenu addItemWithTitle:@"返回工作区" action:@selector(returnToCollection:) keyEquivalent:@""];
+    back.target=self;
     _tools.menu=toolsMenu;
     _completionButton=[self button:@"补全" role:@"complete" action:@selector(completeAtCursor:)];
     _exportButton=[self button:@"导出" role:@"export" action:@selector(exportFile:)];
@@ -167,8 +171,12 @@ static BOOL desktopSmoke(void) {
     self.destination.stringValue=self.store.isNative?@"ARM64  ·  iPadOS":@"Swift 6.3.3  ·  WASI";
     self.run.title=self.store.isNative?@"打包":@"运行";
     self.exportButton.title=self.store.isNative?@"IPA":@"导出";
+    if (self.store.isCollection) {
+        self.run.title=@"选工程";self.destination.stringValue=@"Xcode 工作区";
+        self.exportButton.title=@"成员";
+    }
     [NSUserDefaults.standardUserDefaults setObject:name forKey:@"lastPath"];
-    [self refreshList]; [self update:self.store.isProject?@"工程摘要 · 只读":@"已打开"];
+    [self refreshList]; [self update:self.store.isCollection?@"工作区摘要 · 只读":(self.store.isProject?@"工程摘要 · 只读":@"已打开")];
 }
 - (BOOL)canSwitch {
     if (self.nativeBusy) { [self update:@"请等待原生构建完成"];return NO; }
@@ -276,6 +284,41 @@ static BOOL desktopSmoke(void) {
     if (file) { [self show:file]; [self update:@"多文件示例 · 打包后需重签"]; }
     else [self update:self.store.failure];
 }
+- (void)newCollection:(id)sender {
+    if (![self canSwitch]) return;
+    NSString *file=[self.store workspaceExample];
+    if (file) [self show:file]; else [self update:self.store.failure];
+}
+- (void)returnToCollection:(id)sender {
+    if (![self canSwitch]) return;
+    if (!self.store.lastCollection) { [self update:@"请先打开工作区"];return; }
+    [self show:self.store.lastCollection];
+}
+- (void)selectProject:(NSMenuItem *)item {
+    if (![self canSwitch]) return;
+    NSString *path=[self.store chooseProject:item.representedObject];
+    if (path) [self show:path]; else [self update:self.store.failure];
+}
+- (void)listProjects {
+    if (!self.store.isCollection) return;
+    NSMenu *menu=[[NSMenu alloc] initWithTitle:@"工作区工程"];
+    [menu addItemWithTitle:@"工程 ▾" action:NULL keyEquivalent:@""];
+    NSMutableArray *rows=[NSMutableArray array];
+    NSString *folder=self.store.path.stringByDeletingLastPathComponent;
+    for (NSString *path in self.store.projects) {
+        NSString *relative=folder.length?[path substringFromIndex:folder.length+1]:path;
+        [rows addObject:relative];
+        NSMenuItem *item=[menu addItemWithTitle:relative action:@selector(selectProject:) keyEquivalent:@""];
+        item.target=self;item.representedObject=path;
+    }
+    self.choiceSnapshot=@{@"projects":self.store.projects};
+    self.choiceMenu.menu=menu;
+    self.consoleTitle.stringValue=@"请在右侧选择工程";
+    self.console.string=[rows componentsJoinedByString:@"\n"];
+    self.outputVisible=YES;
+    self.needsLayout=YES;
+    [self update:@"选择工作区工程"];
+}
 - (void)buildNative {
     if (self.nativeBusy || self.runner.busy) { [self update:@"已有任务进行中"];return; }
     Class builder=NSClassFromString(@"OrchidMachBuilder");
@@ -318,10 +361,15 @@ static BOOL desktopSmoke(void) {
         [desk update:file?@"IPA 已导出 · 待重签":@"原生构建失败"];
     }];
 }
-- (void)exportFile:(id)sender { if (self.store.isNative) [self buildNative]; else [self compileMode:@"build"]; }
+- (void)exportFile:(id)sender {
+    if (self.store.isCollection) [self listProjects];
+    else if (self.store.isNative) [self buildNative];
+    else [self compileMode:@"build"];
+}
 - (void)typeCheckFile:(id)sender { [self compileMode:@"check"]; }
 - (void)runFile:(id)sender {
     if (self.runner.busy) { [self.runner stop]; return; }
+    if (self.store.isCollection) { [self listProjects];return; }
     if (self.store.isNative) { [self buildNative];return; }
     [self compileMode:@"run"];
 }

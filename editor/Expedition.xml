@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workspace version="1.0">
+  <Group location="group:Trails" name="Command Line">
+    <FileRef location="group:TrailStats.xcodeproj"/>
+  </Group>
+  <Group location="group:" name="Mobile">
+    <FileRef location="container:Orchard/Orchard.xcodeproj"/>
+  </Group>
+</Workspace>
