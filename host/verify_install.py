@@ -16,7 +16,7 @@ def require(ok, message):
 def sha(value):
     return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value)
 
-def verify_result(row, name):
+def verify_result(row, name, positive=True):
     require(row['id'] == name, 'incorrect application identity')
     install, launch = row['install'], row['launch']
     for r in (install, launch, row['beforeLaunch'], row['afterLaunch']):
@@ -32,7 +32,7 @@ def verify_result(row, name):
     require([s['afterSeconds'] for s in samples] == ([1,6,12] if match else [1]), 'incomplete process sampling')
     require([s['delta'] for s in samples] == ([1,5,6] if match else [1]), 'incorrect polling intervals')
     require(all(('processNamed' in s)==bool(match) for s in samples), 'process observation without PID')
-    if name == PROBE and not install['status']:
+    if positive and name == PROBE and not install['status']:
         require(match and row['windowCallback'] and row['beforeLaunch']['rootExecutable'], 'failed positive control')
         require(row['afterLaunch']['rootExecutable'] and samples[-1]['processNamed'], 'positive control did not persist')
     return dict(install=install['status'], container=row['beforeLaunch']['status'],
@@ -53,7 +53,21 @@ def verify_install(d):
         if k=='stock':
             msg=r['install']['message']
             require(result['install']!=0 and 'DVTFeedbackReportingDiagnosticExtension.appex' in msg and 'identifier prefix' in msg and (STOCK+'.') in msg, 'different installation result, examine manually')
-            require(result['launch']!=0 or 'Y' not in result['namedProcess'], 'stock launch needs manual review')
+            require(result['launch']==1 and 'NotFound' in r['launch']['message'] and 'unknown to FrontBoard' in r['launch']['message'],
+                    'unexpected stock launch outcome, review this result')
+            for key in ('beforeLaunch','afterLaunch'):
+                state=r[key]
+                require(not state['rootExecutable'] and not state['desktopExecutable'],'stock executable present')
+                require((state['status'],state['directory'])==((2,False) if d['platform']=='27.2' else (0,True)),
+                        'different container behavior, manual review necessary')
+        if k=='desktop':
+            require(not r['windowCallback'],'desktop window reported')
+            if d['platform']=='27.2':
+                require(result['install']==4 and result['launch']!=0 and '[macOS, arm64]' in r['install']['message']
+                        and 'iOS-simulator' in r['install']['message'],'expected incompatible platform message')
+            else:
+                require(result['install']==result['launch']==0 and result['namedProcess']=='NNN' and result['macExecutable'],
+                        'different unconverted desktop state')
         rows.append(dict(version=d['version'],simulator=d['platform'],case=k,**result))
     return rows
 
@@ -67,6 +81,7 @@ def verify_extension(d):
         if not correct:bad.append(x['name'])
     counts=dict(extensions=len(d['extensions']),directXPC=len(d['directXPC']),wrongExtensionPrefix=len(bad))
     require(counts==d['totals'] and 'DVTFeedbackReportingDiagnosticExtension.appex' in bad,'extension inventory')
+    require(counts['extensions']==counts['wrongExtensionPrefix']==3,'review new extension prefix result')
     return dict(version=d['version'],entitlementKeys=len(d['entitlements']),**counts)
 
 def verify_pair(d):

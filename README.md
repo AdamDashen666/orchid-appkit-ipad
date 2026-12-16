@@ -26,7 +26,8 @@ gh run list --limit 8
 | build-ipa、launch、menu、cocoa | MacProbe，主类和窗口，菜单与文档，Swift AppKit |
 | navigator、rich、bindings | 层级树，TextKit 和 RTF，筛选与 Cocoa 显示绑定 |
 | desktop、loader、host | 预装 Xcode 的映像、已解析加载路径和桌面 IDE 交互 |
-| install、extensions | 新建模拟器，提交未改动的桌面包及自写扩展正反对照 |
+| install、extensions、grid | 新建模拟器，提交未改动的桌面包及自写扩展正反对照，比较七种包与加载命令组合并记录触控 |
+| named、sheets | 用自己的程序测试桌面导入名称能否链接，以及主类、菜单和弹窗是否能交互 |
 | collection、editor、replay | 多工程输入，编译编辑器，交互测试和重放已生成的模拟器程序 |
 | windows | 在 Windows 交叉构建小型 Swift/C/Objective-C 应用，再用 Mac 校验与测试 |
 | compiler-source | 在 macOS 上从指定源码尝试构建 iPhoneOS 版编译器库，默认仅先构建生成器 |

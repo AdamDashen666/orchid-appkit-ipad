@@ -8,16 +8,39 @@
 
 ## 直接安装和启动的证据
 
-在全新模拟器中，先由已转换的 MacProbe 安装、启动并写出 AppKit 窗口回调。接着测试自写的未转换桌面程序和预装的原版 Xcode。脚本只调用系统提供的安装和启动命令，比较测试前后 Mac 主程序哈希，不输出 Apple 程序。工作流 id **49705696962** 的首次原始记录包括以下现象。
+用五份预装、未修改的 Xcode.app 做测试。每次新建 11 英寸 M4 模拟器，先验证转换后的 MacProbe，再测试未转换的自写桌面客户端，最后用 simctl 安装 Xcode 并独立发出启动请求。测试前后主机 Xcode 可执行文件的 SHA-256 一致。运行编号为 [49709293969](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49709293969)、[49711557322](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49711557322) 和 [49711564832](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49711564832)。
 
-| 测试环境 | 原版 Xcode.app | 未转换的 MacProbe |
+| Xcode | 模拟器系统 | 未转 MacProbe 的安装 / 启动 | Xcode 安装 / 启动 | Xcode 包容器与可执行文件 |
+|---|---|---|---|---|
+| 16.4 | 26.2 | 0 / 0，未持续运行 | 1 / 1 | 有目录，两个位置都无主程序 |
+| 26.3 | 26.2 | 0 / 0，未持续运行 | 1 / 1 | 有目录，两个位置都无主程序 |
+| 26.6 | 26.5 | 0 / 0，未持续运行 | 1 / 1 | 有目录，两个位置都无主程序 |
+| 27.1 | 27.2 | 4 / 1，平台不匹配 | 1 / 1 | 容器查询失败 |
+| 27.2 | 27.2 | 4 / 1，平台不匹配 | 1 / 1 | 容器查询失败 |
+
+数字为正常安装与启动命令的退出码。五个转换后的 MacProbe 均安装成功，启动后在约 1、6、12 秒采样到同名进程，并收到 APPKIT_WINDOW_READY 回调。前三个未经转换的桌面程序得到进程号，但三次采样均未见同名进程，也没有窗口回调。27.2 模拟器明确报告 macOS arm64 与 iOS Simulator 平台不匹配。
+
+五版 Xcode 均被 DVTFeedbackReportingDiagnosticExtension.appex 阻断。其标识符以 com.apple.dt.DVTFeedbackReporting 开头，安装器要求 com.apple.dt.Xcode. 前缀。随后每次启动都返回 NotFound，FrontBoard 未识别该应用，没有取得 Xcode 进程号。检查位置为包根目录和 Contents/MacOS。记录只能说明安装器拒绝了这些未改动的 Mac 包，没有进入 Xcode 启动代码。
+
+[自写扩展对照 49709301363](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49709301363) 中，每对应用及扩展各自的代码段哈希相同，除扩展标识符和相应签名外保持相同输入。26.2、26.5、27.2 上错误前缀均返回安装 2、启动 4。正确前缀均返回 0、0，进程持续至最后一次采样且收到窗口回调。五版 Xcode 各有三个顶层扩展，全部不满足此前缀。即便改变前缀，也无法由这个实验推断桌面依赖、签名和平台能通过后续检查。
+
+首轮 49705696962 把安装状态与容器查询误当成必然一致。在 26.2 上证据否定了该假设，后续逐项记录。另一轮 49707489729 误放日志重定向参数，已弃用。host/verify_install.py 逐项核对修正后的 15 份安装记录、5 份扩展清单、3 组自写正反对照。host/test_install.py 仅篡改内存副本以验证检查器。
+
+## 同一份客户端的 7 组条件
+
+[运行 49713942560](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49713942560) 使用 26.5 系统、M4 11 英寸模拟器。7 组 MacProbe 的 ARM64 代码段 SHA-256 相同，包内 AppKitShim 的文件哈希也相同。是否实际引用该框架由加载命令决定。每次安装前清理上一个自写测试包。
+
+| 条件 | 安装 / 启动 | 后续观察 |
 |---|---|---|
-| M4 11 英寸，26.2 | Xcode 16.4 安装返回 1，容器查询曾返回 0 | 安装和启动命令得到进程号，未验证窗口 |
-| M4 11 英寸，27.2 | Xcode 27.1 安装返回 1，容器查询失败 | 安装返回 4，系统明确指出 macOS arm64 与 iOS Simulator 平台不匹配 |
+| 完整转换 | 0 / 0 | 三次进程采样均存在。收到窗口回调，重新启动做三次 UI 点击，屏幕和 probe.txt 均显示 3 |
+| Mac 目录、Mac 元数据与 Mac 主程序 | 0 / 0 | 三轮采样均无同名进程，报告 EXC_CRASH / SIGNAL 6 |
+| 平铺目录，保留 Mac 元数据与主程序 | 0 / 0 | 同样退出并有对应 PID 的崩溃记录 |
+| 平铺目录，改用 iOS 元数据，保留 Mac 主程序 | 0 / 0 | 同样退出并有对应 PID 的崩溃记录 |
+| 再将主程序平台改为 iOS Simulator | 0 / 1 | dyld 找不到带 Versions/C 的 AppKit 路径 |
+| 同时去掉所有框架的 Versions 路径 | 0 / 1 | dyld 仍然找不到 AppKit |
+| 使用兼容框架路径，主程序保留 Mac 平台 | 0 / 1 | dyld 未加载 @rpath/AppKitShim.framework/AppKitShim |
 
-两次 Xcode 安装的首个错误都指向 DVTFeedbackReportingDiagnosticExtension.appex。扩展标识符以 com.apple.dt.DVTFeedbackReporting 开头，安装器预期 com.apple.dt.Xcode. 前缀。首次的 26.2 作业把安装状态和容器查询预期为完全一致，因此在记录这一差异后失败。**文件夹存在、命令返回进程号和窗口出现要分别验证。** 此后的日志重定向试验有一版传参错误，结果弃用。详见 host/install.py、host/extensions.py 及相应的原始记录。
-
-这个安装错误仅是当前观测到的第一关。保留平台标记而只重签不会提供桌面框架，修复自写扩展的标识符也不能证明原版 IDE 可启动。
+这些观察来自自写小程序。报告中的脚本使用同一个 App ID，逐组核对目录、平台、加载路径及哈希。结果不能外推为所有 Mac 应用或物理 iPad 的行为。
 
 ## 五版对照
 
@@ -34,6 +57,20 @@
 3. 递归扫描以主程序和 IDEKit 为入口，按真实文件及首条父链解析 @rpath、@executable_path、@loader_path 和符号链接，检查 SDK 存根和重导出。五版后续扫描的相对路径均解析到文件。强链接路径仍有 35 个共同绝对路径未命中 SDK 索引。26.3 起每版均遇到两个只有 arm64e 可用的依赖，分别为 DVTSystemPrerequisites 与 DVTSystemPrerequisitesUI。
 4. 最后两列口径不同。倒数第二列是所有外部库去重后的缺失配对，末列是递归范围内强 AppKit 引用与 Studio Text 单一兼容层的差集。五版共有 420 个未匹配强名称，其中 415 个在 SDK 索引中也没有其他提供者。名称重叠，不能将各列相加或换算成移植百分比。
 5. 这些数值来自静态索引。未穷举动态加载、Objective-C 消息、共享缓存、签名策略和所有可能的父链。缺少 SDK 路径不能证明真机绝对没有对应映像，匹配名称也不能证明 ABI 与运行行为相同。Orchid 的兼容层是单独构建的，不能套用 Studio Text 的导出数量。
+
+## 加入 Cocoa 绑定后的复核
+
+Studio Inspector 在 Studio Text 上增加子类化分段控件、NSArrayController 的过滤和排序，以及 KVO 驱动的值、可见性、可用性和标题绑定。两版模拟器均通过 4 → 2 → 2 → 4 的文件筛选、复位、富文本编辑、撤销重做与旋转。两套设备兼容框架的名称列表完全相同。这个实验直接引用 54 个 AppKit 名称，包含 25 个转发给 UIKit 的公共名称。
+
+| Xcode | Inspector 对 IDEKit 直接引用的未匹配数量 | 递归强 AppKit 引用仍未匹配 |
+|---|---:|---:|
+| 16.4 | 231 | 463 |
+| 26.3 | 229 | 457 |
+| 26.6 | 229 | 458 |
+| 27.1 | 235 | 433 |
+| 27.2 | 232 | 428 |
+
+按五版差集取交集，IDEKit 直接引用仍共同缺 215 个名称，递归强 AppKit 引用仍共同缺 405 个，其中 400 个在 SDK 索引中没有其他提供者。NSApplicationMain、NSApplication、NSAlert 这三个主程序直接引用均有同名导出。原始参考实现的同步提示框只记录日志并返回首选项，说明符号解析和可交互行为必须分别测试。
 
 ## 运行时障碍和实际对照
 

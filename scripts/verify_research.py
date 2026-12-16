@@ -70,5 +70,7 @@ def check(root):
     evidence=root/'Evidence'
     controls(evidence)
     matrix(evidence)
+    if (evidence/'Bindings').is_dir():
+        matrix(evidence,'Bindings/Binding-macos-15','Matrix-Bindings')
     for p in sorted((evidence/'Workspace').glob('*/schemes.json')):workspace(p.parent)
 if __name__=='__main__':check(Path(sys.argv[1]).resolve())

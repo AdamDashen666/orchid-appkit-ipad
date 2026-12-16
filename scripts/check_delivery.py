@@ -43,6 +43,7 @@ def instructions(root):
     code=text_section(mac)
     require(code and code==text_section(ios)==text_section(rebuilt),'unexpected __text')
     print('ORCHID_TEXT_AND_LOADS_MATCH',info['CFBundleShortVersionString'],info['CFBundleVersion'],len(code),hashlib.sha256(code).hexdigest())
+    return info
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -75,6 +76,40 @@ def main():
     for f in ['iphoneos-exports.txt','forwarded.txt']:
         require((first/f).read_bytes()==(second/f).read_bytes(),'different bridge exports')
     require((first/'StudioText-resign.ipa').read_bytes()==(root/'Compatibility/StudioText-resign.ipa').read_bytes(),'unexpected text application')
+    bindings=evidence/'Bindings'
+    if bindings.exists():
+        mac=bindings/'Binding-macos-15'
+        later=bindings/'Binding-xcode-27'
+        for directory in [mac,later]:text_probe(directory)
+        for f in ['iphoneos-exports.txt','forwarded.txt']:
+            require((mac/f).read_bytes()==(later/f).read_bytes(),'inconsistent bindings export list')
+        require((mac/'StudioInspector-resign.ipa').read_bytes()==(root/'Compatibility/StudioInspector-resign.ipa').read_bytes(),'incorrect bindings IPA')
+        from verify_loader import summarize
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch=Path(tmp)
+            summarize(evidence/'Loader',mac/'iphoneos-exports.txt',scratch)
+            for file in scratch.iterdir():
+                require(file.read_text(encoding='utf-8-sig')==(evidence/'Loader-Bindings'/file.name).read_text(encoding='utf-8-sig'),'binding comparison '+file.name)
+    if (evidence/'Install-Controls').exists():
+        from verify_install import collect,export
+        from test_install import check as tamper_test
+        tamper_test(evidence/'Install-Controls')
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch=Path(tmp)
+            summary=collect(evidence/'Install-Controls')
+            export(summary,scratch)
+            for file in scratch.iterdir():
+                require(file.read_bytes()==(evidence/'Install-Controls'/file.name).read_bytes(),'install evidence discrepancy '+file.name)
+            totals={r['version']:r['entitlementKeys'] for r in summary['extension-inventory']}
+            for file in (evidence/'Images').glob('*/49513384835/Xcode_*.json'):
+                details=json.loads(file.read_bytes())
+                require(len(details['entitlementKeys'])==totals[details['bundle']['CFBundleShortVersionString']],'independent key count discrepancy')
+    if (evidence/'Grid').exists():
+        from verify_grid import export as grid
+        with tempfile.TemporaryDirectory() as tmp:
+            expected=Path(tmp)/'grid.csv'
+            grid(evidence/'Grid',expected)
+            require(expected.read_bytes()==(evidence/'Grid/grid.csv').read_bytes(),'grid observations changed')
     hosts=[]
     for folder in sorted((evidence/'Stock-Xcode').glob('*/ide.json')):
         gui='guiBuild' in json.loads(folder.read_bytes())
@@ -93,11 +128,44 @@ def main():
                 verify_types.export(verify_types.evaluate(evidence/'Stock-Xcode',loader),scratch/'declared-apis.csv')
             for f in scratch.iterdir():
                 require(f.read_text(encoding='utf-8-sig')==(loader/f.name).read_text(encoding='utf-8-sig'),'loader discrepancy '+f.name)
-    instructions(root)
+    about=instructions(root)
+    build=int(about['CFBundleVersion'])
+    revisions=json.loads((root/'Source/revisions.json').read_bytes())
+    if build>=16:
+        from verify_research import workspace
+        require(sorted(p.name for p in main.parent.iterdir() if p.is_dir())==['18.5','26.2','27.2'],'need three M4 test data sets')
+        require((evidence/'Bindings').is_dir() and (evidence/'Install-Controls').is_dir(),'missing controls')
+        for case in main.parent.iterdir():
+            if not case.is_dir():continue
+            actual=json.loads((case/'selected.json').read_bytes())
+            require(actual['runtime']==case.name and ('11-inch' if case==main else '13-inch') in actual['device'],'wrong mock device or runtime')
+            require((case/'Orchard-04.ipa').exists() and 'ORCHID_WORKSPACE_PASS' in (case/'ui.log').read_text(encoding='utf-8'),'missing workspace test')
+            if build>=18:require((case/'File-Tree.png').stat().st_size>10000,'missing file tree')
+        doc=json.loads((evidence/('Build-'+str(build)+'.json')).read_bytes())
+        archive='Orchid-'+about['CFBundleShortVersionString']+'-build'+str(build)+'.zip'
+        require(doc['headSha']==revisions[archive] and any(j['name']=='editor' and j['conclusion']=='success' for j in doc['jobs']),'build source mismatch')
+        with zipfile.ZipFile(root/'Examples/Expedition-workspace.zip') as project,zipfile.ZipFile(root/'IPA/Orchid-resign.ipa') as ipa:
+            archived={n for n in project.namelist() if not n.endswith('/')}
+            prefix='Payload/Orchid.app/'
+            embedded={n[len(prefix):] for n in ipa.namelist() if n.startswith(prefix+'Expedition/') and not n.endswith('/')}
+            require(archived==embedded and len(archived)>5,'workspace archives differ')
+            for n in archived:require(ipa.read(prefix+n)==project.read(n),'workspace source mismatch')
+        for t in ['fixture.log','fixture-raw.log']:
+            test=(evidence/'Signing'/t).read_text(encoding='utf-8')
+            require(test.count('LOCAL_RESIGN_FIXTURE_PASS')==(2 if t=='fixture-raw.log' else 5),'incomplete fixture')
+        print('EDITOR_WORKSPACE_RELEASE_PASS',build,doc['headSha'])
     embedded,packaged=read_engine(root/'IPA/Orchid-resign.ipa')
     actual=engine_abi(embedded,packaged=packaged)
     expected=json.loads((root/'Evidence/Compiler/engine-verified.json').read_bytes())
-    require(actual==expected['Orchid-resign.ipa'] and actual['text']==expected['libXToolCompilerEngine.dylib.zip']['text'],'unexpected compiled engine')
+    source_key='source-engine.zip' if 'source-engine.zip' in expected else 'libXToolCompilerEngine.dylib.zip'
+    require(actual==expected['Orchid-resign.ipa'] and actual['text']==expected[source_key]['text'],'unexpected compiled engine')
+    if build>=16:
+        require((build%2==1)==(source_key=='source-engine.zip'),'compiler build revision mismatch')
+        if source_key=='source-engine.zip':
+            require(expected[source_key]['sha256']!='5a5d08891aa712661eb602296e4d64acb41b67c0bbccb12c2cd9d9ab186aabfa','prebuilt source conflict')
+            provenance=(evidence/'Compiler/engine-source.txt').read_text().split()
+            require(len(provenance)==2 and provenance[1]==expected[source_key]['sha256'],'bad compiler source provenance')
+        else:require(expected[source_key]['sha256']=='5a5d08891aa712661eb602296e4d64acb41b67c0bbccb12c2cd9d9ab186aabfa','unexpected precompiled version')
     print('ORCHID_ENGINE_CONFIRMED',actual['textBytes'],actual['text'])
     del embedded
     apps=sorted((root/'IPA').glob('*-resign.ipa'))+sorted((root/'Compatibility').glob('*-resign.ipa'))
@@ -106,8 +174,9 @@ def main():
         signed[file.name]=snapshot(file)
     for name,base in [('Orchard-01','Orchard'),('Orchard-02','Orchard'),('Orchard-03','Updated'),('Pulse-01','Pulse')]:
         compare(snapshot(root/'Examples'/(name+'.ipa'),editor_export=True),signed[base+'-resign.ipa'])
+    if build>=16:
+        compare(snapshot(root/'Examples/Orchard-04.ipa',editor_export=True),signed['Orchard-resign.ipa'])
     check(root/'Windows/Products',root/'Windows/Mac-tests',emulate=opts.emulate,read_only=True)
-    revisions=json.loads((root/'Source/revisions.json').read_bytes())
     for f in (root/'Source').glob('*.zip'):
         with zipfile.ZipFile(f) as archive:
             require(archive.testzip() is None and re.fullmatch(b'[a-f0-9]{40}',archive.comment),'broken source archive')
