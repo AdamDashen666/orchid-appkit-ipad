@@ -48,9 +48,20 @@ def record(command,udid,*args,timeout=90,flags=()):
     message=re.sub('[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',message)
     return dict(status=p.returncode,message=message[:3600],seconds=round(time.monotonic()-start,2))
 
+def query_container(device,identifier,kind):
+    # Read-only queries can stall immediately after a boot. Retry a timeout,
+    # while preserving non-existent containers as actual negative observations.
+    start=time.monotonic()
+    for attempt,seconds in enumerate((100,220)):
+        raw=run('xcrun','simctl','get_app_container',device,identifier,kind,timeout=seconds)
+        if raw.returncode!=124:break
+        print('READ_CONTAINER_TIMEOUT',kind,attempt+1,flush=True)
+    msg=(raw.stdout+raw.stderr).strip().replace(device,'<sim>').replace(str(Path.home()),'<home>')
+    msg=re.sub('[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',msg)
+    return raw,dict(status=raw.returncode,message=msg[:3600],seconds=round(time.monotonic()-start,2),queries=attempt+1)
+
 def container(device,identifier,entry):
-    path=record('get_app_container',device,identifier,'app')
-    raw=run('xcrun','simctl','get_app_container',device,identifier,'app')
+    raw,path=query_container(device,identifier,'app')
     where=Path(raw.stdout.strip()) if raw.returncode==0 and raw.stdout.strip() else None
     # A placeholder may exist even after an extension failed validation.
     inside=where and where.is_absolute() and device.lower() in str(where).lower() and where.is_dir()
@@ -59,12 +70,13 @@ def container(device,identifier,entry):
     return path
 
 def perform(device,app,identifier,entry='MacProbe'):
-    require(run('xcrun','simctl','get_app_container',device,identifier,'app').returncode!=0,'unexpected installed application')
+    before,_=query_container(device,identifier,'app')
+    require(before.returncode not in (0,124),'unexpected installed application or failed preflight')
     r={'id':identifier,'install':record('install',device,app,timeout=810)}
     r['beforeLaunch']=container(device,identifier,entry)
     print('INSTALL_RETURN',r,flush=True)
     stderr=Path('work',identifier+'.stderr').resolve()
-    r['launch']=record('launch',device,identifier,timeout=120,flags=('--stderr='+str(stderr),))
+    r['launch']=record('launch',device,identifier,timeout=270,flags=('--stderr='+str(stderr),))
     require('--stderr=' not in r['launch']['message'],'simctl interpreted an option as a bundle identifier')
     pattern=re.search(re.escape(identifier)+r':\s+(\d+)',r['launch']['message'])
     pid=pattern[1] if pattern else None
@@ -79,7 +91,7 @@ def perform(device,app,identifier,entry='MacProbe'):
         if not pid:break
     r['afterLaunch']=container(device,identifier,entry)
     if entry=='MacProbe':
-        data=run('xcrun','simctl','get_app_container',device,identifier,'data')
+        data,_=query_container(device,identifier,'data')
         marker=Path(data.stdout.strip())/'Documents/probe.txt'
         r['windowCallback']=bool(data.returncode==0 and marker.is_absolute() and device.lower() in str(marker).lower()
                                  and marker.is_file() and marker.read_text()=='APPKIT_WINDOW_READY')
@@ -91,7 +103,7 @@ def perform(device,app,identifier,entry='MacProbe'):
             return line[:1250]
         r['dyld']=[summarize(s) for s in text.splitlines()
                    if any(k in s for k in ('Library not loaded','Reason:','incompatible','Symbol not found','platform','APPKIT_WINDOW_READY'))][:6]
-    if pid:r['terminate']=record('terminate',device,identifier)
+    if pid:r['terminate']=record('terminate',device,identifier,timeout=140)
     require(r['launch']['status']!=0 or pid is not None,'unidentified process')
     print('INSTALL_RESULT',r,flush=True)
     return r

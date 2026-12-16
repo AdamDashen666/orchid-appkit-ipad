@@ -3,7 +3,7 @@ No desktop implementation or header is copied. No referenced function is invoked
 """
 from pathlib import Path
 import json,os,plistlib,sys,re,shutil,subprocess,time,hashlib
-from install import run,cli,require,create
+from install import run,cli,require,create,query_container
 from sdk_types import newest,app_version
 
 OUT=Path('out')
@@ -95,11 +95,13 @@ def interactive(names):
     cli('codesign','--verify','--deep','--strict',folder)
     device,spec=create()
     try:
-        cli('xcrun','simctl','bootstatus',device,'-b',timeout=270)
+        cli('xcrun','simctl','bootstatus',device,'-b',timeout=410)
         cli('xcrun','simctl','install',device,folder,timeout=260)
         path=(OUT/'panel.log').resolve()
-        cli('xcrun','simctl','launch','--stderr='+str(path),device,ident,timeout=100)
-        data=Path(cli('xcrun','simctl','get_app_container',device,ident,'data'))
+        cli('xcrun','simctl','launch','--stderr='+str(path),device,ident,timeout=270)
+        r,_=query_container(device,ident,'data')
+        require(r.returncode==0,'no simulator data container')
+        data=Path(r.stdout.strip())
         require(data.is_absolute() and device.lower() in str(data).lower(),'unexpected test container')
         result=data/'Documents/providers.json'
         for _ in range(46):
@@ -109,7 +111,7 @@ def interactive(names):
         providers=json.loads(result.read_bytes())
         require(sorted(providers)==names,'incorrect runtime bind set')
         time.sleep(3)
-        cli('xcrun','simctl','io',device,'screenshot','out/panel.png')
+        cli('xcrun','simctl','io',device,'screenshot','out/panel.png',timeout=180)
         return dict(simulator=spec,observed=providers)
     finally:
         run('xcrun','simctl','shutdown',device)

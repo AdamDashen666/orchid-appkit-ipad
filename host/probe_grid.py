@@ -1,7 +1,7 @@
 """Compare seven conditions on the same self-authored client. No device or stock IDE writes."""
 from pathlib import Path
 import hashlib,json,os,plistlib,re,shutil,struct,subprocess,sys,time
-from install import create,cli,run,perform,require
+from install import create,cli,run,perform,require,query_container
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from windows_replay import text_section
 from retag import commands
@@ -83,11 +83,13 @@ def interaction(device):
     with open('out/probe-ui.log','wb') as stream:
         p=subprocess.run(['xcodebuild','test','-project','work/EditorChecks.xcodeproj','-scheme','EditorChecks',
             '-destination','platform=iOS Simulator,id='+device,'-parallel-testing-enabled','NO','-derivedDataPath','work/Derived',
-            '-only-testing:OrchidUITests/ProbeUI','-resultBundlePath','work/Probe.xcresult'],stdout=stream,stderr=subprocess.STDOUT,timeout=480)
+            '-only-testing:OrchidUITests/ProbeUI','-resultBundlePath','work/Probe.xcresult'],stdout=stream,stderr=subprocess.STDOUT,timeout=720)
     log=Path('out/probe-ui.log').read_text(errors='replace')
     print(log[-1800:],flush=True)
     require(not p.returncode and '** TEST SUCCEEDED **' in log, 'XCTest failed')
-    directory=Path(cli('xcrun','simctl','get_app_container',device,ID,'data'))
+    item,_=query_container(device,ID,'data')
+    require(item.returncode==0,'no data container')
+    directory=Path(item.stdout.strip())
     require(directory.is_absolute() and device.lower() in str(directory).lower(),'unrelated test container')
     marker=(directory/'Documents/probe.txt').read_text()
     require(marker=='mouseDown 3','three touch events not confirmed in client')
@@ -106,7 +108,10 @@ def main():
     report.update(host=cli('xcodebuild','-version'),cases={})
     def save():Path('out/grid.json').write_text(json.dumps(report,indent=2)+'\n')
     try:
-        cli('xcrun','simctl','bootstatus',device,'-b',timeout=260)
+        cli('xcrun','simctl','bootstatus',device,'-b',timeout=410)
+        # Wait for a real read-only SpringBoard interaction before the first launch.
+        cli('xcrun','simctl','io',device,'screenshot','work/start.png',timeout=190)
+        require(Path('work/start.png').stat().st_size>5000,'simulator did not render a frame')
         for name in CASES:
             if name!='converted':run('xcrun','simctl','uninstall',device,ID,timeout=100)
             log=Path('work',ID+'.stderr')
