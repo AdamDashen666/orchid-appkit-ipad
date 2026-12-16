@@ -33,6 +33,11 @@ def observe(args,paths,sim):
     require(bool(d['simulator'])==sim and [t['name'] for t in d['checks']]==[p.name for p in paths],'unrelated test body')
     for item in d['checks']:
         msg=item['error'].replace(str(WORK),'<lab>').replace(str(Path.home()),'<home>')
+        # Classify before clipping. A long framework path can truncate the reason.
+        categories=[('platform','incompatible platform'),('architecture','missing compatible arch'),
+                    ('architecture','incompatible arch'),('architecture','no matching architecture'),
+                    ('signature','code signature'),('format','not a mach-o'),('absent','no such file')]
+        item['category']='accepted' if item['preflight'] else next((a for a,b in categories if b in msg.lower()),'other')
         item['error']=re.sub(r'[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',msg)[:600]
         require(item['loadedBefore']==item['loadedAfter'],'unexpected new image')
     return d
