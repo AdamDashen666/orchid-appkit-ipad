@@ -1,0 +1,34 @@
+name: Compare SDK selection on a minimal SwiftPM simulator and device application
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        default: macos-26
+        type: choice
+        options: [macos-26, xcode-27]
+permissions:
+  contents: read
+jobs:
+  compare:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ fromJSON((!inputs.target || inputs.target == 'all') && '["macos-15","macos-26","xcode-27"]' || format('["{0}"]', inputs.target)) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 34
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compile and verify platform, warnings and independent simulated output
+        shell: bash
+        run: |
+          mkdir -p work out
+          test "$(uname -m)" = arm64
+          python3 -u native/swbuild/compare_sdk.py 2>&1 | tee out/sdk.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Selection-${{ matrix.runner }}
+          path: out/
+          retention-days: 7
