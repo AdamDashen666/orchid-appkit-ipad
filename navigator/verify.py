@@ -6,6 +6,7 @@ from retag import commands
 from windows_replay import text_section
 from compare_signing import snapshot
 from check_ipa import require
+from runtime_log import check_runtime
 def verify(d,rotate=True):
     def read(name):return (d/name).read_text(encoding='utf8')
     app=d/'StudioNavigator-resign.ipa'
@@ -35,7 +36,7 @@ def verify(d,rotate=True):
         geometry=re.search(r'NAV_TEXTKIT_PASS ([.0-9]+) x ([.0-9]+).*glyphs (\d+) -> (\d+)',s)
         require(geometry is not None,'no layout record')
         require(int(geometry[4])>int(geometry[3])>0 and 'NAV_OUTLINE_PASS rows=6 notifications=3 file=Water.swift' in s and 'NAV_FAIL' not in s,'control failure')
-        require('implemented in both' not in s and 'unrecognized selector' not in s,'duplicated class or missing selector')
+        check_runtime(s)
         runs.append(geometry.groups())
     require(runs[0][2:]==runs[1][2:],'glyph counts differ')
     require('Symbol not found' in read('notext.log') and any(sym in read('notext.log') for sym in frameworks),'no negative control')

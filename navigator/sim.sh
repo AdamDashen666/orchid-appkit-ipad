@@ -23,7 +23,7 @@ if ! grep -q NAV_OUTLINE_PASS out/navigator.log; then
 fi
 grep -q NAV_TEXTKIT_PASS out/navigator.log
 grep -q 'Symbol not found' out/notext.log
-if grep -E "implemented in both|SHIM MISSING|unrecognized selector" out/navigator.log; then exit 1; fi
+python3 scripts/runtime_log.py out/navigator.log
 sed 's|../editor/EditorUI.swift|../navigator/UI.swift|' editor/project.rb > work/Browser.rb
 ruby work/Browser.rb
 status=0
@@ -44,3 +44,4 @@ PY
 test "$status" -eq 0
 grep -q NAV_INTERACTION_PASS out/ui.log
 grep -q NAV_ROTATION_PASS out/ui.log
+python3 navigator/verify.py out

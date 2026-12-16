@@ -3,13 +3,15 @@ import os,sys,json,zipfile,hashlib
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'native'))
 from check_export import check_export
+from runtime_log import check_runtime
 def check(folder,reference=None):
     def read(k):return (folder/k).read_text(encoding='utf-8')
     selected=json.loads(read('selected.json'))
     assert 'iPad Pro' in selected['device'] and '(M4)' in selected['device']
     if size:=os.environ.get('ORCHID_M4_INCHES'):assert size+'-inch' in selected['device']
     if version:=os.environ.get('ORCHID_RUNTIME'):assert version==selected['runtime']
-    assert 'ORCHID READY' in read('start.stderr') and 'implemented in both' not in read('start.stderr')
+    assert 'ORCHID READY' in read('start.stderr')
+    check_runtime(read('start.stderr'))
     for marker in ('UI','SYNC','NATIVE','PULSE','RECOVERY','SOURCEKIT','TESTING','STOP','FOUNDATION','EXPORT','NATIVE_DIAGNOSTIC'):
         assert 'ORCHID_'+marker+'_PASS' in read('ui.log'),marker
     for file in ('ui.log','child-ui.log','rebuilt-ui.log'):

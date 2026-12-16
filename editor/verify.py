@@ -5,6 +5,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from check_ipa import check,require
 from retag import commands
 from windows_replay import text_section
+from runtime_log import check_runtime
 
 def read(b):
     platform=None
@@ -129,7 +130,8 @@ def verify(folder,ui=True):
         with zipfile.ZipFile(folder/"Pulse-resign.ipa") as sample:
             require(hashlib.sha256(text_section(sample.read("Payload/Pulse.app/Pulse"))).hexdigest()==pd,"Pulse signing mismatch")
         print("NATIVE_SWIFT_UI_PASS Swift strings, C calculations and UIKit matched the Xcode reference")
-    require("ORCHID READY" in start and "SHIM MISSING" not in start+events and "implemented in both" not in start,"bad startup")
+    require("ORCHID READY" in start and "SHIM MISSING" not in start+events,"bad startup")
+    check_runtime(start)
     for name,data in [("Draft-01.swift",b"let value = 42\nprint(value)"),("Draft-02.swift",b"let value ="),("Draft-03.swift",b"let left = 1"),("Draft-04.swift",b"let right = 2")]:
         require((folder/name).read_bytes()==data,"file content mismatch")
     print("UI and disk evidence OK")

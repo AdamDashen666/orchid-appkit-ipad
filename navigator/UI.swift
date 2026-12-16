@@ -13,7 +13,8 @@ final class OutlineUI: XCTestCase {
             XCTAssertEqual(XCTWaiter.wait(for:[match],timeout:8),.completed)
         }
         func save(_ name:String) {
-            let png=XCTAttachment(screenshot:app.screenshot())
+            // Element rectangles can crop a portrait pixel buffer during a landscape test.
+            let png=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
             png.name=name
             png.lifetime = .keepAlways
             add(png)
