@@ -363,4 +363,14 @@ final class OrchardChildUI: XCTestCase {
         water("org.localtest.pulsereference","Xcode-Water")
         water("org.localtest.orchidchild.pulse","Orchid-Water")
     }
+    #if ORCHID_CROSS
+    func testWindowsWater() {
+        continueAfterFailure=false
+        water("org.localtest.orchidchild.pulse","Orchid-Water")
+    }
+    func testWindowsOrchard() {
+        continueAfterFailure=false
+        verify("org.localtest.orchidchild","Orchid-49")
+    }
+    #endif
 }

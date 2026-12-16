@@ -1,0 +1,58 @@
+name: Windows Swift and iPad simulation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cross:
+    runs-on: windows-2025
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            work/bin
+            work/oss-swift
+          key: cross-v1-${{ hashFiles('native/windows_tools.py','native/windows-tools.json','native/stdlib-lock.json') }}
+      - name: Extract the verified open source tools and cross-compile on Windows
+        shell: pwsh
+        run: |
+          rustc --version
+          ./native/windows.ps1 -Fetch
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Windows-products
+          path: |
+            out/windows/device/*.ipa
+            out/windows/device/build.json
+            out/windows/sim/*.zip
+            out/windows/sim/build.json
+          retention-days: 7
+  check:
+    needs: cross
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Windows-products
+          path: products/
+      - name: Check the Windows ad hoc bundles on macOS and run the corresponding simulator tests
+        shell: bash
+        run: bash native/cross.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Windows-mac-tests
+          path: out/
+          retention-days: 7

@@ -1,0 +1,112 @@
+{
+  "_CompilerSwiftBasicFormat.dll": [
+    13,
+    "fillmYoCuzshvnTeMcX_6GYdIn_jBM",
+    "f5e1be841be4f9195cc812b2480914ba9931b16221f2f1a8b8b80dff7efa3c11"
+  ],
+  "_CompilerSwiftCompilerPluginMessageHandling.dll": [
+    13,
+    "filBDxPOi_it_pNHOK.DbddJDpgems",
+    "b39cbeebc840297dfc46cc6e16f0013a83b823843b4bc2a8e7d518a50f953fda"
+  ],
+  "_CompilerSwiftDiagnostics.dll": [
+    13,
+    "fil.q_ma3Zxb11z6AJ4IsN93MWE5Uw",
+    "f5c3f0d10ffaba935286f1edec0664d8ade4ba6aeadfb0bfdfd2db5ea495497c"
+  ],
+  "_CompilerSwiftIDEUtils.dll": [
+    13,
+    "filh.ZAu.Yb8mZ4AxvFbDoiBK6L7ew",
+    "b1d497d6b0dc7b5ba6d1779ae0048cbca838f5e23e84c478c4d4f432b7184084"
+  ],
+  "_CompilerSwiftIfConfig.dll": [
+    13,
+    "fil8wJqQ3gvYEBtGvw8KwDO3nWkf40",
+    "1b2d2cf9338db5d3a2559aaffdbdb226c2f76c437acc9ad635e81c18f229b0a7"
+  ],
+  "_CompilerSwiftLexicalLookup.dll": [
+    13,
+    "filEACDwDjp95CnjXe9M0jzxHkxExE",
+    "1f4ad4f956ce9d91792a9dae5435748160ad6113a99f9c7e943175d9d795cd54"
+  ],
+  "_CompilerSwiftOperators.dll": [
+    13,
+    "filQyHWSdxBWVAYVykucPlUx7U86OY",
+    "21391d4e35295e2088ab4b1858dd58c0d817b355234ec9016b65b1d433a82713"
+  ],
+  "_CompilerSwiftParser.dll": [
+    13,
+    "fil6_lFF9ZYBSRYLzVhNIZsS25eR30",
+    "bc42ad4edccff341372e1bb69853bb3c775a028dd36cdad4cf25811ab9d6d5ed"
+  ],
+  "_CompilerSwiftParserDiagnostics.dll": [
+    13,
+    "fil7LfRPxR4.nQS8Ur9cddMX4rYPSU",
+    "dd29b5e189be632ada5f3795657dfaf9f259fdd4e17ef44c11c44a68e4c671a1"
+  ],
+  "_CompilerSwiftSyntax.dll": [
+    13,
+    "filZhvbCqe8.zQALYb7P8wYlYv3WPw",
+    "3e645d581a5f80544aaca5df8e3d37b7d75c4f53c2da80500ec975df3f2ad566"
+  ],
+  "_CompilerSwiftSyntaxBuilder.dll": [
+    13,
+    "fileks0PI6N7kavDGe7QgDlQhZYeSk",
+    "7e3c7f78f87682d73d3052163486a40b00b555f4aaad2068b1024857c4351d55"
+  ],
+  "_CompilerSwiftSyntaxMacroExpansion.dll": [
+    13,
+    "filXYUzyPRQJA7gcEA2bazV_Iye9tg",
+    "79801d32d4d5b8162de03be6fd6c71f9a13f991be4e318d527ec8267145818eb"
+  ],
+  "_CompilerSwiftSyntaxMacros.dll": [
+    13,
+    "filPBkuc9FYItrnenb9HPAN2jECZiI",
+    "6906613419df204d8ca2fc8b5269eead9e26225e52b1daa804bd08b83fc1e458"
+  ],
+  "clang.exe": [
+    13,
+    "filj_YLUUdfpO_URJH9H2hKcaDosZE",
+    "1c9eac9ea69a93a51c0639fcf87ce5985cb62d075e5173428ec7e9948590110a"
+  ],
+  "cmark-gfm.dll": [
+    13,
+    "fill.GgKsfyGWpRs8_ctjJGs9fbQ1Y",
+    "be72d2270a5f21e21d5f7d26d5f8d2d3ea38b912c5d1dbcc291ff7f4a31175dc"
+  ],
+  "mimalloc-redirect.dll": [
+    13,
+    "filUSv5mGD5YyLay.gZDSU_lCek6Iw",
+    "bc3dfdf51fbc80b88cb62cdb6a6784ecc894164bdd4ae7f3885048d870809491"
+  ],
+  "mimalloc.dll": [
+    13,
+    "filgldX5fq7f33xUgp1l.U1FugVzLs",
+    "b3413dd887e001cd294106911b2e5b6adb8e4e3ae51bde1f37c7f4e375dde917"
+  ],
+  "msvcp140.dll": [
+    21,
+    "filRFmaafdTBXg7R_4FhCexbksMt7E",
+    "9057d39b36b6c7d054865ee2bf9cde7a490fe3b01ec4e82514687e24f576269f"
+  ],
+  "swift-frontend.exe": [
+    13,
+    "filp.9oDzHLQzKecOrET9vQYl3ykVM",
+    "453cdf886c758f49bdbb84356643d83a804f06f572bf4e295daaf4e9c82a694d"
+  ],
+  "swiftCore.dll": [
+    21,
+    "filB.hVP2FE9f07Lzk.dvhMxvlbc_o",
+    "979dd3b60dec6edb0cd18ea4a8bb7fe46f657c4cdd252229647887a7f6a00f56"
+  ],
+  "vcruntime140.dll": [
+    21,
+    "filQKeWnDJN.zhYC5C8FIHex1Xx.2c",
+    "da72e6677bd1bcd01c453c1998aaa19aeaf6659f4774cf6848409da8232a95b2"
+  ],
+  "vcruntime140_1.dll": [
+    21,
+    "fil0eH50izP2lmvqP2Lcyr2R3ohlZw",
+    "26e470b29bed3d873e0c328186e53f95e9edbfe0b0fd0cda44743a0b1a04a828"
+  ]
+}

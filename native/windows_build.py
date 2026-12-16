@@ -23,10 +23,10 @@ def package(bundle,output):
             arc.external_attr=(0o100755 if path.name==bundle.stem else 0o100644)<<16
             archive.writestr(arc,path.read_bytes())
 
-def object_check(path):
+def object_check(path,platform):
     data=path.read_bytes()
     require(struct.unpack_from('<I',data,12)[0]==1,'expected MH_OBJECT')
-    require([struct.unpack_from('<II',data,x+8) for c,x,l in commands(data) if c==0x32]==[(2,17<<16)],'wrong object platform')
+    require([struct.unpack_from('<II',data,x+8) for c,x,l in commands(data) if c==0x32]==[(platform,17<<16)],'wrong object platform')
     print('IOS_OBJECT',path.name,len(data),hashlib.sha256(data).hexdigest())
 
 def main():
@@ -37,15 +37,22 @@ def main():
     parser.add_argument('--rcodesign',type=Path,help='optional local rcodesign.exe for bundle signing')
     parser.add_argument('--dest',type=Path,default=Path('work/windows-app'))
     parser.add_argument('--edited',type=Path,help='optional Score.swift exported by the CI demonstration')
+    parser.add_argument('--simulator',action='store_true',help='produce simulator-only test ZIPs for Mac CI')
+    parser.add_argument('--modules',type=Path,default=Path('work/oss-swift'))
     args=parser.parse_args()
+    sim=args.simulator
+    platform=7 if sim else 2
+    target='sim' if sim else 'device'
+    swift_target='iphonesimulator' if sim else 'iphoneos'
+    if sim and args.rcodesign:parser.error('Send simulator ZIPs to macOS for normal simulator signing.')
     base=args.dest.resolve()
     base.mkdir(parents=True,exist_ok=True)
     require(not list(base.iterdir()),'use an empty output folder')
     flags=[args.clang]
     if args.clang.stem.lower()=='zig':flags.append('clang')
     sdk=base/'Declarations'
-    run(sys.executable,'native/layout.py',sdk,'iphoneos')
-    modules=Path('work/oss-swift').resolve()
+    run(sys.executable,'native/layout.py',sdk,swift_target)
+    modules=args.modules.resolve()
     cases=[('OrchardC','Orchard',[Path('native/ScorePortable.c'),Path('native/WindowInteractive.m')])]
     if args.swift:
         run(sys.executable,'native/stdlib.py','--check',modules)
@@ -59,35 +66,36 @@ def main():
         bundle=folder/(product+'.app')
         bundle.mkdir()
         binary=bundle/product
-        triple='arm64-apple-ios17.0'
+        triple='arm64-apple-ios17.0'+('-simulator' if sim else '')
         compiled=[]
         swift=[x for x in files if x.suffix=='.swift']
         if swift:
             obj=folder/'Swift.o'
             run(args.swift,'-c','-target',triple,'-module-name','OrchidApp','-O','-resource-dir',modules,
                 '-module-cache-path',folder/'cache','-no-color-diagnostics','-parse-as-library','-o',obj,*swift)
-            object_check(obj)
+            object_check(obj,platform)
             compiled.append(obj)
         for src in files:
             if src.suffix=='.swift':continue
             obj=folder/(src.stem+'.o')
             run(*flags,'-target',triple,'-ffreestanding','-nostdinc','-O1','-fobjc-runtime=ios-17.0.0','-c',src,'-o',obj)
-            object_check(obj)
+            object_check(obj,platform)
             compiled.append(obj)
-        libs=['-L'+str(sdk/'device')]
-        if swift:libs+=['-L'+str(modules/'iphoneos'),'-lswiftCore']
+        libs=['-L'+str(sdk/target)]
+        if swift:libs+=['-L'+str(modules/swift_target),'-lswiftCore']
         lld=[args.lld]
         if 'ld64' not in args.lld.name.lower():lld+=['-flavor','darwin']
-        run(*lld,'-arch','arm64','-platform_version','ios','17.0','17.0',*compiled,*libs,
+        run(*lld,'-arch','arm64','-platform_version','ios-simulator' if sim else 'ios','17.0','17.0',*compiled,*libs,
             '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',binary,'-adhoc_codesign')
-        info=plistlib.loads((sdk/'device/Child.plist').read_bytes())
+        info=plistlib.loads((sdk/target/'Child.plist').read_bytes())
         info.update(CFBundleName=product,CFBundleDisplayName=product,CFBundleExecutable=product,
                     CFBundleIdentifier='org.localtest.orchidchild'+('' if product=='Orchard' else '.'+product.lower()))
         (bundle/'Info.plist').write_bytes(plistlib.dumps(info))
-        raw=base/(case+'-lld.ipa')
+        raw=base/(case+('.sim.zip' if sim else '-lld.ipa'))
         package(bundle,raw)
-        text=check_export(raw,False,product)
-        data=dict(case=case,product=product,inputs={path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in files},text=text)
+        text=check_export(raw,sim,product)
+        data=dict(case=case,product=product,target=triple,raw=hashlib.sha256(raw.read_bytes()).hexdigest(),
+                  inputs={path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in files},text=text)
         if args.rcodesign:
             run(args.rcodesign,'sign','--timestamp-url','none','--digest','sha256',bundle)
             final=base/(case+'-resign.ipa')
@@ -95,6 +103,6 @@ def main():
             compare(snapshot(raw,editor_export=True),snapshot(final))
             data['archive']=hashlib.sha256(final.read_bytes()).hexdigest()
         evidence.append(data)
-        print('LOCAL_IOS_BUILD_PASS',case,text)
+        print('LOCAL_IOS_BUILD_PASS',case,target,text)
     (base/'build.json').write_text(json.dumps(evidence,indent=2)+'\n',encoding='utf8')
 if __name__=='__main__':main()
