@@ -22,7 +22,10 @@ jobs:
           key: cross-v1-${{ hashFiles('native/windows_tools.py','native/windows-tools.json','native/stdlib-lock.json') }}
       - name: Extract the verified open source tools and cross-compile on Windows
         shell: pwsh
+        env:
+          RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
         run: |
+          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update
           rustc --version
           ./native/windows.ps1 -Fetch
           ./native/windows.ps1 -Dest work/second-output

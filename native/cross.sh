@@ -23,6 +23,7 @@ for case in OrchardC OrchardSwift PulseSwift Updated; do
   if [[ "$case" == PulseSwift ]]; then product=Pulse; selector=OrchardChildUI/testWindowsWater; fi
   if [[ "$case" == Updated ]]; then selector=RebuiltChildUI/testEditedProgram; fi
   root=work/$case
+  mkdir -p "$root/device" "$root/sim"
   folder=$root/device/Payload/$product.app
   archive=products/device/$case-resign.ipa
   unzip -qo "$archive" -d "$root/device"

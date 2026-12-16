@@ -11,7 +11,7 @@ def compare(root,swift,dest,navigator=None,extra=None):
     upgraded=load_symbols(swift/"iphoneos-exports.txt")
     assert len({k for k in upgraded if 'IndexPathV6AppKitE' in k and not k.endswith('MV')})>=3
     assert {'_OBJC_CLASS_$_NSSearchField','_OBJC_CLASS_$_NSDocument','_OBJC_CLASS_$_NSSplitView'}<=upgraded
-    nav=load_symbols((navigator or root/"49690546742/Navigator-macos-15")/"iphoneos-exports.txt")
+    nav=load_symbols((navigator or root/"49693156289/Navigator-macos-15")/"iphoneos-exports.txt")
     assert {'_OBJC_CLASS_$_NSOutlineView','_OBJC_CLASS_$_NSTextStorage','_NSParagraphStyleAttributeName'}<=nav
     newest=load_symbols(extra/"iphoneos-exports.txt") if extra else nav
     assert not nav-newest, "extra build drops Navigator names"
