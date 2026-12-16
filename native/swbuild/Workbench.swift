@@ -85,6 +85,15 @@ enum Workbench {
         let developer=ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? localDeveloper.path
         #else
         let developer=localDeveloper.path
+        // The test graph contains only aggregate targets and no compiler rule.
+        // Register its own metadata with the documented "default" alias. Do
+        // not name this toolchain XcodeDefault or claim an SDK is present.
+        let descriptor=localDeveloper.appendingPathComponent("Toolchains/Orchid.xctoolchain",isDirectory:true)
+        try fm.createDirectory(at:descriptor,withIntermediateDirectories:true)
+        let tool:[String:Any]=["Name":"Orchid Aggregate","Identifier":"org.localtest.orchid.aggregate",
+                               "Version":"1.0","Aliases":["default"]]
+        try PropertyListSerialization.data(fromPropertyList:tool,format:.xml,options:0)
+            .write(to:descriptor.appendingPathComponent("ToolchainInfo.plist"),options:.atomic)
         #endif
         let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic { input,output,plugins,completion in
             swiftbuildServiceEntryPoint(inputFD:input,outputFD:output,pluginsDirectory:plugins,completion:completion)
@@ -102,6 +111,11 @@ enum Workbench {
                 let active=try await service.listSessions()
                 try require(Array(active.values)==["Orchid"],"expected one active session")
                 log("SWB_SESSION_OPEN \(environment) \(active.count)")
+                #if os(iOS)
+                let identifier=try await session.lookupToolchain(at:descriptor.path)?.rawValue
+                try require(identifier=="org.localtest.orchid.aggregate","unexpected toolchain")
+                log("SWB_TOOLCHAIN \(environment) org.localtest.orchid.aggregate metadata-only")
+                #endif
                 try await evaluate(session,base:base,pif:pif,log:log)
             } catch {
                 try? await session.close()
