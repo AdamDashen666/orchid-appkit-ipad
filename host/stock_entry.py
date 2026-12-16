@@ -110,7 +110,12 @@ def os_messages(pids,device):
                 if '.simruntime/' in lib:kinds.add('simulator')
                 elif lib.startswith('/System/Library/'):kinds.add('hostSystem')
             msg=(row.get('eventMessage') or '').lower()
-            for tag in ('could not connect','failed to connect','cannot connect','invalid connection','window server','windowserver',
+            # Keep only allow-listed diagnostic categories, never whole log lines.
+            for tag in ('xpc','ipc','bundle','entitlement','device','environment','simulator','macos','dyld',
+                'architecture','system library','launchservices','runtime','code sign','application support','plug-in',
+                'code signature','requires','incompatible','processinfo','assert','crash','precondition','exception',
+                'sdk','platform','xcode','dvt','debugging','index','swbuild','xcbuild','appkit','dispatch',
+                'could not connect','failed to connect','cannot connect','invalid connection','window server','windowserver',
                 'bootstrap','failed to load','principal class','exception','invalid argument','assertion','not permitted','sandbox','terminated'):
                 if tag in msg:tags.add(tag)
         result[key]=dict(status=stream.returncode,events=len(events),tags=sorted(tags),images=sorted(code),locations=sorted(kinds))
@@ -149,7 +154,9 @@ def trial(exe,device,key):
         # A cold simctl client on a newly booted, contended hosted Mac can
         # take over a minute before the executable starts. Record this separately.
         observedAt=None
-        for sec in (0.5,1,2,4,7,11,18,32,55,90,140,215):
+        # A launch that exits between the one and two second marks can be
+        # missed. Sample more closely during startup as well as after a cold boot.
+        for sec in (0.30,0.55,0.80,1.05,1.30,1.55,1.85,2.15,2.5,3,3.5,4,5,6,7,9,11,14,18,25,32,55,90,140,215):
             try:
                 proc.wait(timeout=max(0.1,start+sec-time.time()))
             except subprocess.TimeoutExpired:pass
@@ -171,7 +178,8 @@ def trial(exe,device,key):
     messages={}
     if proc.returncode!=0:
         dirs=[LOGS,Path('/Library/Logs/DiagnosticReports'),Path.home()/'Library/Developer/CoreSimulator/Devices'/device/'data/Library/Logs/CrashReporter']
-        for wait in (2,4,9,11):
+        # Reports can be delayed, especially on the first launch.
+        for wait in (2,4,8,12,16,24):
             time.sleep(wait)
             reports=[r for root in dirs for r in crashes(exe,start,root)]
             if reports:break
