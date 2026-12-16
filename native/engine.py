@@ -3,6 +3,7 @@ import hashlib,sys,zipfile,plistlib,struct,urllib.request,os,time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"scripts"))
 from retag import commands
+from engine_inspect import inspect as verify_abi
 PIN="a75d464e0d5e80d47c9086bc243d527d5e0c2b9c"
 NAME="libXToolCompilerEngine.dylib"
 ZIP="663ad43bd7084c6db5ca8b63a37d9a283a7934cae35e498e81caaad7246189d8"
@@ -29,24 +30,27 @@ def engine(p):
         check(z.namelist()==[NAME] and z.getinfo(NAME).file_size==159198544,"unexpected archive members")
         b=bytearray(z.read(NAME))
     check(digest(b)==DIGEST,"unexpected compiler library")
-    check(struct.unpack_from("<I",b,12)[0]==6,"not an MH_DYLIB")
-    loads=[]
-    for c,x,n in commands(b):
-        if c in (12,0x80000018,0x8000001f,0x80000023):
-            start=x+struct.unpack_from("<I",b,x+8)[0]
-            loads.append(b[start:x+n].split(b"\0")[0].decode())
-        if c==2:
-            _,_,off,size=struct.unpack_from("<4I",b,x+8)
-            table=b[off:off+size]
-            for s in ("swift_frontend_run","clang_frontend_run","lld_macho_run","compiler_engine_version"):
-                check(b"_xtool_"+s.encode()+b"\0" in table,"compiler entry absent")
-    check(loads==["/usr/lib/libobjc.A.dylib","/usr/lib/libSystem.B.dylib","/usr/lib/libc++.1.dylib","/usr/lib/swift/libswiftCore.dylib","/usr/lib/swift/libswiftDarwin.dylib"],"compiler dependencies changed")
-    print("VERIFIED ARM64",digest(b),loads)
+    print("VERIFIED PINNED ENGINE",verify_abi(b))
+    return b
+def from_source(p,expected):
+    # Only use an explicitly identified and reviewed local result. Never fall
+    # back to a prebuilt download when the independent build was requested.
+    check(p.is_file() and p.stat().st_size<170000000,"source archive missing or too large")
+    check(len(expected)==64 and set(expected)<=set('0123456789abcdef'),"invalid source digest")
+    check(expected!=DIGEST,"known prebuilt engine cannot be presented as a new source result")
+    with zipfile.ZipFile(p) as z:
+        check(z.namelist()==[NAME] and 0<z.getinfo(NAME).file_size<280000000,"unexpected source archive")
+        b=bytearray(z.read(NAME))
+    check(digest(b)==expected,"source engine checksum")
+    print("VERIFIED LOCAL ENGINE",verify_abi(b))
     return b
 def prepare(sdk,folder,path):
     assert sdk in ("iphoneos","iphonesimulator")
     sim=sdk=="iphonesimulator"
-    b=engine(path)
+    source=os.environ.get('ORCHID_SOURCE_ENGINE')
+    expected=os.environ.get('ORCHID_SOURCE_SHA256')
+    check(bool(source)==bool(expected),'provide both source engine and digest')
+    b=from_source(Path(source),expected) if source else engine(path)
     [pos]=[x for c,x,n in commands(b) if c==0x32]
     check(struct.unpack_from("<II",b,pos+8)==(2,16<<16),"wrong compiler platform")
     if sim:struct.pack_into("<I",b,pos+8,7)

@@ -1,8 +1,18 @@
 name: Local editor
 on:
   workflow_dispatch:
+    inputs:
+      engine_run:
+        description: Optional reviewed compiler-source build run ID
+        required: false
+        type: string
+      engine_sha256:
+        description: SHA-256 of the uncompressed library from this build
+        required: false
+        type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   editor:
     runs-on: macos-15
@@ -71,9 +81,32 @@ jobs:
       - name: Load the pinned Swift.org standard library
         run: bash native/fetch-stdlib.sh
       - uses: actions/cache@v4
+        if: inputs.engine_run == ''
         with:
           path: work/engine
           key: native-engine-v1-${{ hashFiles('native/engine.py') }}
+      - name: Fetch an independently built engine from this repository
+        if: inputs.engine_run != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Source-build
+          path: work/from-source
+          run-id: ${{ inputs.engine_run }}
+          github-token: ${{ github.token }}
+      - name: Require an explicit digest for an independent build
+        env:
+          RUN_ID: ${{ inputs.engine_run }}
+          DIGEST: ${{ inputs.engine_sha256 }}
+        shell: bash
+        run: |
+          if [[ -n "$RUN_ID" || -n "$DIGEST" ]]; then
+            [[ "$RUN_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^[a-f0-9]{64}$ ]] || exit 1
+            test -s work/from-source/source-engine.zip
+            python3 native/engine_inspect.py work/from-source/source-engine.zip --report out/source-compiler.json
+            echo "ORCHID_SOURCE_ENGINE=$PWD/work/from-source/source-engine.zip" >> "$GITHUB_ENV"
+            echo "ORCHID_SOURCE_SHA256=$DIGEST" >> "$GITHUB_ENV"
+            printf '%s %s\n' "$RUN_ID" "$DIGEST" > out/engine-source.txt
+          fi
       - name: Build Mac and convert editor
         shell: bash
         run: bash editor/build.sh 2>&1 | tee out/build.log
@@ -95,7 +128,9 @@ jobs:
         run: |
           python3 editor/verify.py out | tee out/checks.log
           python3 editor/retest.py out
+          python3 native/engine_inspect.py out/Orchid-resign.ipa --report out/packaged-compiler.json
           python3 scripts/test_signing.py out/Orchid-resign.ipa | tee out/signing-controls.log
+          python3 scripts/test_entitlements.py | tee out/entitlement-controls.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:

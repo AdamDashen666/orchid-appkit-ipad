@@ -57,6 +57,7 @@ def main():
     from windows_pair import check
     from verify_host import inspect
     from retest import check as retest
+    from engine_inspect import read as read_engine,inspect as engine_abi
     main=root/'Evidence/Simulator/26.2'
     retest(main)
     for folder in sorted(main.parent.iterdir()):
@@ -66,6 +67,12 @@ def main():
         report=inspect(folder.parent,gui)
         print('HOST_IDE_EVIDENCE',report['version'],'Product Build',gui,'CLI',report['cli'])
     instructions(root)
+    embedded,packaged=read_engine(root/'IPA/Orchid-resign.ipa')
+    actual=engine_abi(embedded,packaged=packaged)
+    expected=json.loads((root/'Evidence/Compiler/engine-verified.json').read_bytes())
+    require(actual==expected['Orchid-resign.ipa'] and actual['text']==expected['libXToolCompilerEngine.dylib.zip']['text'],'unexpected compiled engine')
+    print('ORCHID_ENGINE_CONFIRMED',actual['textBytes'],actual['text'])
+    del embedded
     apps=sorted((root/'IPA').glob('*-resign.ipa'))+sorted((root/'Compatibility').glob('*-resign.ipa'))
     signed={}
     for file in apps:
