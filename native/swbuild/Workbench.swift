@@ -173,7 +173,9 @@ enum Workbench {
         try await session.setUserPreferences(enableDebugActivityLogs:false,enableBuildDebugging:false,
             enableBuildSystemCaching:false,activityTextShorteningLevel:0,usePerConfigurationBuildLocations:true,
             allowsExternalToolExecution:false)
-        let env=["HOME":base.path,"TMPDIR":base.path]
+        // WorkspaceContext uses CCHROOT if no DerivedData arena was supplied.
+        // On iOS its fallback can resolve to a relative, unwritable path.
+        let env=["HOME":base.path,"TMPDIR":base.path,"CCHROOT":base.appendingPathComponent("Cache").path]
         try await session.setUserInfo(SWBUserInfo(userName:"orchid",groupName:"orchid",uid:Int(getuid()),
             gid:Int(getgid()),homeDirectory:base.path,processEnvironment:env,buildSystemEnvironment:env))
         let info=try await session.workspaceInfo()
@@ -222,6 +224,11 @@ enum Workbench {
             await op.waitForCompletion()
             log("SWB_OP \(environment) \(mode) \(op.state) events=\(events) tasks=\(tasks)")
             try require(op.state == .succeeded && events>0 && (!planOnly || described),"build operation "+mode)
+            if !planOnly {
+                let url=base.appendingPathComponent("Cache/ModuleCache.noindex/Session.modulevalidation")
+                try require(FileManager.default.fileExists(atPath:url.path),"session cache not in sandbox")
+                log("SWB_CACHE \(environment) Cache/ModuleCache.noindex/Session.modulevalidation")
+            }
         }
     }
 }
