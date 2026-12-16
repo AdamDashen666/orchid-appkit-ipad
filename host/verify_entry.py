@@ -43,6 +43,8 @@ def inspect(folder,digest,d=None):
         window=cases['window']
         steps=[x['stage'] for x in window['control']]
         require(steps==expected[:len(steps)] and all(x['system']==mac['system'] for x in window['control']),'window environment mismatch')
+        if window['exit']==0:
+            require(steps==expected and window['control'][-1]['visible'],'unfinished window test')
         print('WINDOW_COMMAND_CONTROL',platform,window['exit'],steps)
     result=[]
     for key in sorted(set(cases)-{'mac','sim','window'}):
@@ -67,9 +69,18 @@ def inspect(folder,digest,d=None):
         for report in reports:
             require(report['pid'] in pids and report['exception']=='EXC_CRASH' and report['namespace']=='SIGNAL' and report['code']==6,'crash PID or reason differs')
             require({'AppKit','IDEKit','Xcode'}<=set(report['observed']) and 'UIKitCore' not in report['observed'],'unexpected libraries')
+            if 'frames' in report:
+                f=report['frames']
+                require(type(f.get('source'))==list and type(f.get('triggered'))==list and type(f.get('api'))==list,
+                        'no stack observations')
+                require('Xcode' in f['source'] and 'IDEKit' in f['source'] and 'mac/AppKit' in f['source'] and
+                    not any(s.startswith('sim/') for s in f['source']),'process origins do not match a Mac launch')
+        frames={name for r in reports for name in r.get('frames',{}).get('api',[])}
         result.append(dict(version=version,simulator=platform,host=host['system'],seconds=rows[-1]['seconds'],status=sample['exit'],
                       pid=next(iter(pids)),matchedSamples=len(obs),macVisibleWindows=max(r['macWindows'] for r in obs),
-                      hostEvents=hostlog['events'],simulatorEvents=simlog['events'],matchedReports=len(reports),sha256=sample['sha256']))
+                      hostEvents=hostlog['events'],simulatorEvents=simlog['events'],matchedReports=len(reports),
+                      observedAPIs=' '.join(sorted(frames)),hostMarkers=' '.join(sorted(hostlog['tags'])),
+                      windowControlExit=cases['window']['exit'] if 'window' in cases else '',sha256=sample['sha256']))
     return result
 
 def export(folder,installs,target,full=False):

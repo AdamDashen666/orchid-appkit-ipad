@@ -1,6 +1,6 @@
 """Regression against an ad-hoc lab package. No signing materials needed."""
 from pathlib import Path
-import sys,zipfile,tempfile
+import sys,zipfile,tempfile,copy
 from compare_signing import snapshot,compare
 
 def denied(fn,expected):
@@ -32,7 +32,7 @@ def main(path):
                         altered=bytearray(data)
                         altered[8192]^=1
                         data=bytes(altered)
-                    dest.writestr(member.filename,data)
+                    dest.writestr(copy.copy(member),data)
             denied(lambda:snapshot(variant),reason)
         # Use separate archives so the checker sees only one change per case.
         import shutil

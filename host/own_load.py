@@ -5,6 +5,7 @@ Each call gets its own process so an image cache cannot affect the next case.
 from pathlib import Path
 from install import cli,run,create,require
 from preflight import WORK,OUT,sha,sdk_build
+from sdk_types import app_version
 import os,json,subprocess,re,sys
 from verify_own import NAMES,verify
 
@@ -42,7 +43,7 @@ def main():
     device,spec=create()
     try:
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=480)
-        report=dict(device=spec,inputs=meta,mac={},sim={},host=cli('sw_vers','-productVersion'),xcode=cli('xcodebuild','-version'))
+        report=dict(device=spec,inputs=meta,mac={},sim={},host=cli('sw_vers','-productVersion'),xcode=app_version(Path(cli('xcode-select','-p')).resolve().parents[1]))
         def save():(OUT/'own-load.json').write_text(json.dumps(report,sort_keys=True,indent=2)+'\n')
         save()
         for k in ['mac','sim']:

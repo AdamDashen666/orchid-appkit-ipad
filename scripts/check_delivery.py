@@ -68,6 +68,9 @@ def main():
         if folder.is_dir() and folder!=main:retest(folder,main)
     evidence=root/'Evidence'
     research(root)
+    if (evidence/'Additional-runs.json').exists():
+        from verify_extended import verify
+        verify(root,opts.emulate)
     report_tests()
     texts=evidence/'RichText'
     first=texts/'Text-macos-15'
@@ -126,7 +129,7 @@ def main():
         from verify_named import export as named
         with tempfile.TemporaryDirectory() as tmp:
             target=Path(tmp)/'direct.csv'
-            named(evidence/'Direct',evidence/'Images',target,loader=evidence/'Loader')
+            named(evidence/'Direct',evidence/'Images',target,loader=evidence/'Loader',full=(evidence/'Entry').exists())
             require(target.read_bytes()==(evidence/'Direct/direct.csv').read_bytes(),'launcher link discrepancy')
     if (evidence/'Imports').exists():
         from verify_research import workspace

@@ -16,7 +16,7 @@ permissions:
 jobs:
   editor:
     runs-on: macos-15
-    timeout-minutes: 46
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,7 +151,7 @@ jobs:
           - runner: xcode-27
             runtime: "27.2"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 39
+    timeout-minutes: 48
     steps:
       - uses: actions/checkout@v4
         with:

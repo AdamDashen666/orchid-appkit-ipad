@@ -50,7 +50,12 @@ final class EditorUI: XCTestCase {
     func expect(_ value: String, timeout: TimeInterval=10) {
         let message=app.staticTexts["status"]
         let ready=NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", value,"运行失败","编译失败","链接失败")
-        let ok=XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate: ready, object:message)],timeout:timeout)
+        // WKWebView can spend a full minute starting the replacement web
+        // process after the fourth task. Do not expire before Runner's real
+        // 150 s compile and 15 s execution deadlines. Keep short UI deadlines.
+        let budgets=["运行完成","正在运行","编译失败","测试通过","已导出","查询完成","补全结果","类型检查通过"]
+        let seconds=budgets.contains(value) ? max(178,timeout) : timeout
+        let ok=XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate: ready, object:message)],timeout:seconds)
         if ok != .completed || !message.label.contains(value) {
             capture("Failure")
             print("STATUS_FAILED",message.label,app.textViews["console"].firstMatch.value ?? "no output")
