@@ -21,6 +21,37 @@ def diagnostic(s):
         'reason:','dyld','symbol not found','incompatible','abort','killed','exit code','failed','terminate','not permitted')
     return [safe(line) for line in s.splitlines() if any(w in line.lower() for w in words)][:9]
 
+def frame_summary(d):
+    # Report library names, OS source and a short list of SDK entry points only.
+    # Do not export crash files, paths, addresses or arbitrary symbols.
+    libs=d.get('usedImages',[])
+    names={'Xcode','OrchidWindowControl','AppKit','CoreFoundation','CoreGraphics','Foundation','IDEKit','DVTFoundation',
+           'HIToolbox','SkyLight','WindowServer','ServiceManagement','ApplicationServices','UIKitCore','dyld','dyld_sim',
+           'libsystem_c.dylib','libsystem_kernel.dylib','libdispatch.dylib','libobjc.A.dylib','libsystem_pthread.dylib',
+           'libsystem_trace.dylib','libsystem_platform.dylib','libxpc.dylib','libsystem_darwin.dylib'}
+    def group(frame):
+        n=frame.get('imageIndex')
+        if not isinstance(n,int) or n<0 or n>=len(libs):return 'unknown'
+        image=libs[n]
+        name=image.get('name')
+        if name not in names:return 'other'
+        if '.simruntime/' in (image.get('path') or ''):return 'sim/'+name
+        if (image.get('path') or '').startswith('/System/Library/'):return 'mac/'+name
+        return name
+    threads=d.get('threads',[])
+    i=d.get('faultingThread')
+    if not isinstance(i,int) or not 0<=i<len(threads):return {}
+    frames=threads[i].get('frames',[])[:64]
+    last=d.get('lastExceptionBacktrace',[])[:64]
+    methods=set()
+    for frame in frames+last:
+        for marker in ['NSApplicationMain','sharedApplication','finishLaunching','NSWindow','NSApplication','dispatch_assert_queue',
+                       'abort','assert_rtn','objc_exception_throw','xpc_connection','CGSMainConnectionID','NSAssertionHandler',
+                       'CFRunLoopRun','__exceptionPreprocess','pthread_kill','NSWorkspace','NSXPCConnection','NSMenu']:
+            if marker in (frame.get('symbol') or ''):methods.add(marker)
+    return dict(triggered=[group(f) for f in frames],lastException=[group(f) for f in last],
+                api=sorted(methods),source=sorted({group(dict(imageIndex=k)) for k in range(len(libs)) if libs[k].get('name') in {'AppKit','Foundation','IDEKit','CoreFoundation','UIKitCore','Xcode','dyld_sim'}}))
+
 def crashes(exe,start,root=LOGS):
     reports=[]
     if not root.is_dir():return reports
@@ -34,6 +65,7 @@ def crashes(exe,start,root=LOGS):
             images={r.get('name') for r in d.get('usedImages',[])}
             reports.append(dict(pid=d['pid'],code=term.get('code'),namespace=term.get('namespace'),
                 exception=d.get('exception',{}).get('type'),platform=d.get('platform'),
+                frames=frame_summary(d),
                 origin='user' if root==LOGS else 'simulator' if 'CoreSimulator' in str(root) else 'system',
                 causeMarkers=sorted({k for k in ['NSInternalInconsistencyException','NSInvalidArgumentException',
                     'application requires','failed to connect','display','window server','assertion failed','not permitted','unsupported',
@@ -169,6 +201,12 @@ def main():
         cli('codesign','--verify','--strict',dest)
     cli('xcrun','--sdk','macosx','clang','-target','arm64-apple-macos14.0','-fobjc-arc','host/State.m','-framework','CoreGraphics',
         '-framework','Cocoa','-framework','ApplicationServices','-o',WORK/'State',timeout=150)
+    compare=os.environ.get('ORCHID_DESKTOP_CONTROL')=='1'
+    window=WORK/'OrchidWindowControl'
+    if compare:
+        cli('xcrun','--sdk','macosx','clang','-target','arm64-apple-macos14.0','-fobjc-arc','host/WindowControl.m',
+            '-framework','AppKit','-framework','Foundation','-o',window,timeout=150)
+        cli('codesign','--verify','--strict',window)
     device,spec=create()
     try:
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=420)
@@ -179,7 +217,14 @@ def main():
         report=dict(simulator=spec,readinessStatus=warmup.returncode,macControl=json.loads(cli(mac)),trials={})
         def save():(OUT/'entry.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
         save()
-        for name,path in [('sim',sim),('mac',mac)]+[('Xcode-'+app_version(a),a/'Contents/MacOS/Xcode') for a in apps]:
+        cases=[('sim',sim),('mac',mac)]
+        if compare:
+            outcomes=cli(window,timeout=90)
+            report['macWindowControl']=[json.loads(line) for line in outcomes.splitlines() if line.startswith('{')]
+            save()
+            require(report['macWindowControl'][-1]['stage']=='finished' and report['macWindowControl'][-1]['visible'],'Mac window control failed')
+            cases.append(('window',window))
+        for name,path in cases+[('Xcode-'+app_version(a),a/'Contents/MacOS/Xcode') for a in apps]:
             result=trial(path,device,name)
             report['trials'][name]=result
             save()

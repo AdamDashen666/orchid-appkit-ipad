@@ -25,7 +25,7 @@ jobs:
         run: |
           mkdir -p work out
           test "$(uname -m)" = arm64
-          python3 -u host/stock_entry.py 2>&1 | tee out/entry.log
+          ORCHID_DESKTOP_CONTROL=1 python3 -u host/stock_entry.py 2>&1 | tee out/entry.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

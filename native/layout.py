@@ -1,6 +1,6 @@
 """Build metadata for a minimal UI test. Generate only the example's own symbol declarations."""
 from pathlib import Path
-import sys,plistlib,shutil
+import sys,plistlib,shutil,os
 import json
 app=Path(sys.argv[1])
 app.mkdir(parents=True,exist_ok=True)
@@ -44,6 +44,13 @@ if "--standard" in sys.argv:
         dest.parent.mkdir(parents=True,exist_ok=True)
         shutil.copyfile(Path("work/oss-swift")/name,dest)
 shutil.copytree("native/Notices",app/"Notices",dirs_exist_ok=True)
+if os.environ.get("ORCHID_SOURCE_ENGINE"):
+    checksum=os.environ["ORCHID_SOURCE_SHA256"]
+    if len(checksum)!=64 or any(c not in "0123456789abcdef" for c in checksum):
+        raise ValueError("review the input library digest")
+    (app/"Notices/NATIVE-ORIGIN.md").write_text(
+        Path("native/rebuild/ORIGIN.md").read_text(encoding="utf-8")+"\nSHA-256 before packaging: "+checksum+"\n",
+        encoding="utf-8")
 for name in ["CMARK","LLVM","SWIFT","SWIFTSYNTAX","COMPILERRT","LIBCXX"]:
     shutil.copy2("editor/compiler/vendor/"+name+"-LICENSE.txt",app/"Notices")
 # Only our intentionally small, handwritten public API surface.
