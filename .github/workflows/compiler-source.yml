@@ -8,6 +8,8 @@ on:
         type: choice
         options:
           - tools
+          - configure
+          - build
         default: tools
 permissions:
   contents: read
@@ -15,6 +17,11 @@ jobs:
   compiler:
     runs-on: macos-26
     timeout-minutes: 350
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/work/compiler-cache
+      CCACHE_MAXSIZE: 1800M
+      CCACHE_COMPILERCHECK: content
+      HOMEBREW_NO_AUTO_UPDATE: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,6 +48,38 @@ jobs:
         with:
           path: work/rebuild/host-tools
           key: orchid-mac26-arm64-tblgen-4e6cdf5-v1
+      - name: Enable reuse of C and C++ objects when available
+        if: inputs.stage == 'build'
+        shell: bash
+        run: |
+          if ! command -v ccache; then brew install ccache || echo 'Building without a compiler cache'; fi
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: inputs.stage == 'build'
+        with:
+          path: work/compiler-cache
+          key: swift632-objects-v1-${{ github.run_id }}
+          restore-keys: swift632-objects-v1-
+      - name: Configure the AOT library for iPhoneOS
+        if: inputs.stage != 'tools'
+        shell: bash
+        run: bash native/rebuild/configure.sh 2>&1 | tee out/configure.log
+      - name: Build only the static library dependencies and the mobile engine
+        if: inputs.stage == 'build'
+        shell: bash
+        timeout-minutes: 311
+        run: bash native/rebuild/build.sh 2>&1 | tee out/engine.log
+      - name: Record build progress
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p out
+          (df -h .; du -sh work/rebuild/* 2>/dev/null; ccache -s || true) | tee out/usage.log
+          if test -f work/rebuild/build-ios/.ninja_log; then tail -60 work/rebuild/build-ios/.ninja_log > out/progress.txt; fi
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && inputs.stage == 'build' && hashFiles('work/rebuild/build-ios/.ninja_log') != ''
+        with:
+          path: work/compiler-cache
+          key: swift632-objects-v1-${{ github.run_id }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

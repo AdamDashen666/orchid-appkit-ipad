@@ -1,0 +1,14 @@
+{
+  "upstream": "https://github.com/hazerbvisor/xtool-ipadOS-port",
+  "commit": "a75d464e0d5e80d47c9086bc243d527d5e0c2b9c",
+  "tree": "f8307f3969b1dda6df302e6e31cfe2c3a07e24ee",
+  "sha256": {
+    "CompilerEngine/CMakeLists.txt": "9c72f902565649b842dda2e28f53c414e3e22c02e276a1dec2fe266934e18ef1",
+    "CompilerEngine/ImmediateModeStubs.cpp": "1a77cd76226c3766a49958a5a9c79c12b13adcca49f86bb488fecd86882c0dc3",
+    "CompilerEngine/README.md": "ba15327226bbc01c9a20a5612d95ac25f945e4a6780c8852c7ac8bd332bbe9f0",
+    "CompilerEngine/XToolCompilerEngine.cpp": "c4ed51bbeb66c5a0c9cfadb1325dd6a5086aa13c809869dca935b4ba3a5a15b7",
+    "CompilerEngine/include/XToolCompilerEngine.h": "c2309571c379c1b6a360d5cffa582665e2143a19cccac3efa35ef98489b9b1d0",
+    "LICENSE.md": "04cf87035e25606762ba596ec29ecac450a281f3d210a8042c91f49645c2e695",
+    "scripts/patch-mobile-compiler-ios-sources.sh": "72c93f7a09b142f1e9c77d167af8d88d97a7caef667557c7de71ef01acfc92f6"
+  }
+}

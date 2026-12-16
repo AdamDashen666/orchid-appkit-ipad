@@ -27,11 +27,8 @@ function sourceAt() {
     if test "$name" = llvm-project; then
        unpack+=(--exclude='*/llvm/test/*' --exclude='*/clang/test/*' --exclude='*/lld/test/*' --exclude='*/lldb/test/*' --exclude='*/clang-tools-extra/test/*')
     fi
-    if test "$name" = xtool; then
-       unpack+=("--include=xtool-ipadOS-port-$rev/CompilerEngine/*" "--include=xtool-ipadOS-port-$rev/scripts/*.sh" "--include=xtool-ipadOS-port-$rev/LICENSE.md")
-    fi
     "${unpack[@]}"
-    test -f "$dst/CMakeLists.txt" || test -f "$dst/llvm/CMakeLists.txt" || test -f "$dst/CompilerEngine/CMakeLists.txt"
+    test -f "$dst/CMakeLists.txt" || test -f "$dst/llvm/CMakeLists.txt"
     echo "$rev" > "$dst/.orchid-rev"
     du -sh "$dst"
 }
