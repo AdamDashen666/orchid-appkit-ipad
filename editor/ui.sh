@@ -6,7 +6,11 @@ xcodebuild -list -project work/EditorChecks.xcodeproj
 status=0
 conditions=()
 build=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" work/iphonesimulator/Payload/Orchid.app/Info.plist)
-if [[ "$build" -lt 16 ]]; then conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_LEGACY_REPLAY"); fi
+if [[ "$build" -lt 16 ]]; then
+  conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_LEGACY_REPLAY ORCHID_FLAT_FILES")
+elif [[ "$build" -lt 18 ]]; then
+  conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FLAT_FILES")
+fi
 xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -destination "platform=iOS Simulator,id=$device" -derivedDataPath work/Derived -parallel-testing-enabled NO -only-testing:OrchidUITests/EditorUI -resultBundlePath work/Tests.xcresult ${conditions[@]+"${conditions[@]}"} > out/ui.log 2>&1 || status=$?
 grep -E 'ORCHID_|STATUS|^CONSOLE' out/ui.log | tail -45 || true
 tail -55 out/ui.log

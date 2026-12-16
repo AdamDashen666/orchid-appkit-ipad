@@ -84,6 +84,8 @@ __attribute__((constructor)) static void StudioWeights(void) {
 - (BOOL)outlineView:(NSOutlineView *)o isItemExpandable:(id)item;
 - (NSTableCellView *)outlineView:(NSOutlineView *)o viewForTableColumn:(NSTableColumn *)column item:(id)item;
 - (void)outlineViewSelectionDidChange:(NSNotification *)note;
+@optional
+- (BOOL)outlineView:(NSOutlineView *)o shouldSelectItem:(id)item;
 @end
 @interface StudioRow : UITableViewCell
 @property(strong) NSTableCellView *client;
@@ -125,7 +127,7 @@ __attribute__((constructor)) static void StudioWeights(void) {
 - (void)collect:(id)item level:(NSInteger)level {
     if (level>24) return;
     NSInteger count=[self.dataSource outlineView:self numberOfChildrenOfItem:item];
-    for (NSInteger i=0;i<count && self.entries.count<512;i++) {
+    for (NSInteger i=0;i<count && self.entries.count<2100;i++) {
         id child=[self.dataSource outlineView:self child:i ofItem:item];
         if (!child) continue;
         [self.entries addObject:child];
@@ -161,6 +163,32 @@ __attribute__((constructor)) static void StudioWeights(void) {
     [self reloadData];
     [NSNotificationCenter.defaultCenter postNotificationName:NSOutlineViewItemDidCollapseNotification object:self userInfo:@{@"NSObject":item}];
 }
+- (void)visit:(id)item expanding:(BOOL)expand level:(NSInteger)level {
+    if (level>7 || self.expanded.count>2100) return;
+    if (item) {
+        if (![self.dataSource outlineView:self isItemExpandable:item]) return;
+        if (expand) [self.expanded addObject:item]; else [self.expanded removeObject:item];
+    }
+    NSInteger count=[self.dataSource outlineView:self numberOfChildrenOfItem:item];
+    for (NSInteger i=0;i<count && i<300;i++) {
+        id next=[self.dataSource outlineView:self child:i ofItem:item];
+        if (next) [self visit:next expanding:expand level:level+1];
+    }
+}
+- (void)expandItem:(id)item expandChildren:(BOOL)children {
+    if (!children) { [self expandItem:item];return; }
+    [self visit:item expanding:YES level:0];
+    [self reloadData];
+}
+- (void)collapseItem:(id)item collapseChildren:(BOOL)children {
+    if (!children) { [self collapseItem:item];return; }
+    if (item) [self visit:item expanding:NO level:0]; else [self.expanded removeAllObjects];
+    [self reloadData];
+}
+- (void)scrollRowToVisible:(NSInteger)row {
+    if (![self itemAtRow:row]) return;
+    [self.table scrollToRowAtIndexPath:[NSIndexPath indexPathForRow:row inSection:0] atScrollPosition:UITableViewScrollPositionNone animated:NO];
+}
 - (void)selectRowIndexes:(NSIndexSet *)selected byExtendingSelection:(BOOL)extend {
     NSInteger index=selected.firstIndex;
     if (![self itemAtRow:index]) return;
@@ -184,7 +212,11 @@ __attribute__((constructor)) static void StudioWeights(void) {
     [row.contentView addSubview:row.client.hostView];
     row.isAccessibilityElement=YES;
     row.accessibilityLabel=row.client.textField.stringValue;
-    row.accessibilityIdentifier=row.client.textField.stringValue;
+    row.accessibilityIdentifier=row.client.identifier ?: row.client.textField.stringValue;
+    if ([row.client.identifier hasPrefix:@"file:"]) {
+        row.client.hostView.clipsToBounds=YES;
+        row.client.textField.label.lineBreakMode=NSLineBreakByTruncatingMiddle;
+    }
     row.level=[self.depth[index.row] integerValue];
     row.indent=self.indentationPerLevel;
     if ([self.dataSource outlineView:self isItemExpandable:item]) {
@@ -201,6 +233,16 @@ __attribute__((constructor)) static void StudioWeights(void) {
     id item=[self itemAtRow:index.row];
     if ([self.dataSource outlineView:self isItemExpandable:item]) {
         if ([self isItemExpanded:item]) [self collapseItem:item]; else [self expandItem:item];
-    } else [self selectRowIndexes:[NSIndexSet indexSetWithIndex:index.row] byExtendingSelection:NO];
+    } else {
+        if ([self.delegate respondsToSelector:@selector(outlineView:shouldSelectItem:)] &&
+            ![self.delegate outlineView:self shouldSelectItem:item]) {
+            [table deselectRowAtIndexPath:index animated:NO];
+            if (self.selectedRow>=0 && [self itemAtRow:self.selectedRow])
+                [table selectRowAtIndexPath:[NSIndexPath indexPathForRow:self.selectedRow inSection:0] animated:NO scrollPosition:UITableViewScrollPositionNone];
+            return;
+        }
+        if ([self.delegate respondsToSelector:@selector(outlineView:shouldSelectItem:)]) [table.window endEditing:YES];
+        [self selectRowIndexes:[NSIndexSet indexSetWithIndex:index.row] byExtendingSelection:NO];
+    }
 }
 @end

@@ -29,6 +29,10 @@ def check(folder,reference=None):
         assert 'CONSOLE Total: 42 km' in read('ui.log')
         if reference:assert check_export(reference/'Orchard-04.ipa')==check_export(folder/'Orchard-04.ipa')
         print("WORKSPACE_MEMBERS_CONFIRMED",selected)
+    if (folder/'File-Tree.png').is_file() or 'ORCHID_FILE_TREE_PASS' in read('ui.log') or (reference and (reference/'File-Tree.png').is_file()):
+        assert 'ORCHID_FILE_TREE_PASS' in read('ui.log') and 'ORCHID_TREE_DIRTY_PASS' in read('ui.log')
+        assert all((folder/(image+'.png')).stat().st_size>10000 for image in ('File-Tree','File-Filter'))
+        print('ORCHID_TREE_CONFIRMED',selected)
     if reference:
         assert (reference/'simulator-sha256.txt').read_bytes()==(folder/'simulator-sha256.txt').read_bytes()
         assert (reference/'TrailStats-01.wasm').read_bytes()==(folder/'TrailStats-01.wasm').read_bytes()

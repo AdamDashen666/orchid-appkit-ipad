@@ -7,6 +7,22 @@ final class EditorUI: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: 5), "\(name)\n\(app.debugDescription)")
         button.tap()
     }
+    func openRow(_ path: String) {
+        #if ORCHID_FLAT_FILES
+        tap(path)
+        #else
+        let table=app.tables["project-tree"].firstMatch
+        XCTAssertTrue(table.waitForExistence(timeout:6))
+        let row=table.cells["file:"+path].firstMatch
+        for _ in 0..<4 {
+            if row.exists && row.isHittable { break }
+            if row.exists && row.frame.midY < table.frame.midY { table.swipeDown() }
+            else { table.swipeUp() }
+        }
+        XCTAssertTrue(row.exists && row.isHittable,"Missing or obscured row "+path+"\n"+table.debugDescription)
+        row.tap()
+        #endif
+    }
     func expect(_ value: String, timeout: TimeInterval=10) {
         let message=app.staticTexts["status"]
         let ready=NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@ OR label CONTAINS %@", value,"运行失败","编译失败","链接失败")
@@ -71,7 +87,29 @@ final class EditorUI: XCTestCase {
         output("Cedar Ridge · 4.2 km")
         output("Silver Lake · 7.8 km")
         capture("Swift-Output")
-        tap("Sample/main.swift")
+        #if !ORCHID_FLAT_FILES
+        openRow("Sample")
+        let sample=app.cells["file:Sample/main.swift"]
+        XCTAssertTrue(sample.waitForExistence(timeout:5))
+        capture("File-Tree")
+        openRow("Sample")
+        XCTAssertFalse(sample.exists)
+        let field=app.descendants(matching:.any)["search"]
+        XCTAssertTrue(field.waitForExistence(timeout:5))
+        field.tap()
+        field.typeText("distance")
+        let distance=app.cells["file:TrailStats/Support/Distance.swift"]
+        XCTAssertTrue(distance.waitForExistence(timeout:5))
+        XCTAssertFalse(app.cells["file:Check.swift"].exists)
+        capture("File-Filter")
+        field.typeText("zzz")
+        XCTAssertTrue(app.staticTexts["no-matches"].waitForExistence(timeout:5))
+        tap("all-files")
+        XCTAssertTrue(app.cells["file:Check.swift"].waitForExistence(timeout:5))
+        if !sample.exists { openRow("Sample") }
+        print("ORCHID_FILE_TREE_PASS nested selection, live search, empty and reset")
+        #endif
+        openRow("Sample/main.swift")
         tap("run")
         expect("运行完成",timeout:80)
         output("Square: 81")
@@ -90,7 +128,10 @@ final class EditorUI: XCTestCase {
         XCTAssertTrue((editor.value as? String)?.hasPrefix("func showSquare")==true)
         capture("Definition")
         print("ORCHID_NAVIGATION_PASS")
-        tap("TrailStats/TrailStats.xcodeproj")
+        #if !ORCHID_FLAT_FILES
+        if !app.cells["file:TrailStats/TrailStats.xcodeproj"].exists { openRow("TrailStats") }
+        #endif
+        openRow("TrailStats/TrailStats.xcodeproj")
         expect("工程摘要")
         XCTAssertTrue((editor.value as? String)?.contains("Support/Distance.swift")==true)
         XCTAssertFalse((editor.value as? String)?.contains("Excluded.swift")==true)
@@ -113,6 +154,12 @@ final class EditorUI: XCTestCase {
         let good="let value = 42\nprint(value)"
         editor.typeText(good)
         expect("未保存")
+        #if !ORCHID_FLAT_FILES
+        openRow("Check.swift")
+        expect("请先保存")
+        XCTAssertEqual(editor.value as? String,good)
+        print("ORCHID_TREE_DIRTY_PASS")
+        #endif
         tap("new")
         expect("请先保存")
         tap("check")
@@ -124,7 +171,7 @@ final class EditorUI: XCTestCase {
         output("42")
         tap("save")
         expect("已保存")
-        tap("Trails.swift")
+        openRow("Trails.swift")
         XCTAssertTrue((editor.value as? String)?.contains("struct Trail") == true)
         tap("open")
         let row=app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Draft-01.swift")).firstMatch
@@ -196,7 +243,7 @@ final class EditorUI: XCTestCase {
         expect("已停止")
         print("ORCHID_STOP_PASS")
         tap("save")
-        tap("Trails.swift")
+        openRow("Trails.swift")
         tap("run")
         expect("运行完成",timeout:130)
         output("Cedar Ridge")
@@ -222,13 +269,13 @@ final class EditorUI: XCTestCase {
         menu("choices","main.swift:1:")
         expect("已定位到第 1 行")
         print("ORCHID_SOURCEKIT_PASS")
-        tap("JSON.swift")
+        openRow("JSON.swift")
         tap("run")
         expect("运行完成",timeout:125)
         output("16")
         capture("Foundation")
         print("ORCHID_FOUNDATION_PASS")
-        tap("Check.swift")
+        openRow("Check.swift")
         menu("tools","运行测试")
         expect("测试通过",timeout:125)
         output("Test total() passed")

@@ -96,6 +96,11 @@ def verify(folder,ui=True):
     print("Xcode and Orchid simulator apps accepted all four taps with matching results")
     require("ORCHID_CHILD_READY score=42" in (folder/"child.log").read_text(encoding="utf-8"),"child UI result mismatch")
     d1=check_export(folder/"Orchard-01.ipa")
+    if build>=18:
+        require("SIDEBAR_APPKIT_PASS" in (folder/"desktop-run.log").read_text(encoding="utf-8"),"Mac outline control")
+        require("FILE_INDEX_PASS" in (folder/"build.log").read_text(encoding="utf-8"),"file index control")
+        require("ORCHID_FILE_TREE_PASS" in log and "ORCHID_TREE_DIRTY_PASS" in log,"missing outline UI checks")
+        require(all((folder/(name+".png")).stat().st_size>10000 for name in ("File-Tree","File-Filter")),"missing outline images")
     if build>=16:
         evidence=(folder/"collection.log").read_text(encoding="utf-8")
         require("ORCHID_WORKSPACE_READER_PASS" in evidence and "XCODE_WORKSPACE_PASS" in evidence,"incomplete workspace control")

@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import "Workspace.h"
+#import "Sidebar.h"
 #import "Runner.h"
 #import "../native/Build.h"
 extern NSInteger EditorLineCount(const char *);
@@ -34,7 +35,7 @@ static BOOL desktopSmoke(void) {
 @property(strong) NSTextField *destination;
 @property(strong) NSDictionary *choiceSnapshot;
 @property NSInteger choiceRevision;
-@property(strong) NSMutableArray<NSButton *> *rows;
+@property(strong) OrchidSidebar *sidebar;
 @property BOOL dirty,opening,nativeBusy;
 @property NSInteger revision;
 @end
@@ -51,8 +52,12 @@ static BOOL desktopSmoke(void) {
 }
 - (instancetype)initWithFrame:(NSRect)frame {
     if (!(self=[super initWithFrame:frame])) return nil;
-    _rows=[NSMutableArray array];
     _rail=[[NSView alloc] initWithFrame:NSZeroRect]; _rail.identifier=@"rail"; [self addSubview:_rail];
+    _sidebar=[[OrchidSidebar alloc] initWithFrame:NSZeroRect];
+    [self addSubview:_sidebar];
+    __weak Desk *parent=self;
+    _sidebar.canOpen=^BOOL{ return [parent canSwitch]; };
+    _sidebar.openPath=^(NSString *path){ [parent show:path]; };
     _split=[self button:@"双栏" role:@"split" action:@selector(splitWindow:)];
     _brand=[self label:@"Orchid" role:@"brand"];
     _section=[self label:@"工作区" role:@"section"];
@@ -143,15 +148,11 @@ static BOOL desktopSmoke(void) {
 - (void)refreshList {
     NSMenu *menu=[[NSMenu alloc] initWithTitle:@"打开"];
     [menu addItemWithTitle:@"打开" action:NULL keyEquivalent:@""];
-    for (NSButton *b in self.rows) [b removeFromSuperview];
-    [self.rows removeAllObjects];
-    for (NSString *name in self.store.files) {
+    NSArray *files=self.store.files;
+    [self.sidebar refresh:files selected:self.store.path];
+    for (NSString *name in files) {
         NSMenuItem *item=[menu addItemWithTitle:name action:@selector(fromMenu:) keyEquivalent:@""];
         item.target=self;
-        if (self.rows.count<18) {
-            NSButton *b=[self button:name role:([self.store.path isEqual:name]?@"selected":@"entry") action:@selector(fromMenu:)];
-            [self.rows addObject:b];
-        }
     }
     self.fileMenu.menu=menu; self.needsLayout=YES;
 }
@@ -463,12 +464,8 @@ static BOOL desktopSmoke(void) {
     self.section.frame=NSMakeRect(20,117,119,34);
     self.refresh.frame=narrow ? NSMakeRect(92,59,62,36):NSMakeRect(left-74,116,62,36);
     self.add.frame=narrow ? NSMakeRect(14,59,72,36):NSMakeRect(15,h-68,left-30,42);
-    CGFloat y=158;
-    for (NSButton *row in self.rows) {
-        row.hidden=narrow || y+42>h-80;
-        row.frame=NSMakeRect(12,y,MAX(1,left-24),40);
-        y+=44;
-    }
+    self.sidebar.hidden=narrow;
+    self.sidebar.frame=NSMakeRect(0,158,MAX(1,left),MAX(1,h-238));
     CGFloat panel=w-left;
     BOOL compact=panel<550;
     CGFloat gap=compact?4:8, offset=compact?7:12;
@@ -550,6 +547,7 @@ static BOOL desktopSmoke(void) {
     [self.window makeKeyAndOrderFront:nil];
     NSLog(@"ORCHID READY");
     if (desktopSmoke()) {
+        if (![primary.sidebar selfTest]) { NSLog(@"SIDEBAR_MAC_CHECK_FAILED"); return; }
         [primary show:@"TrailStats/TrailStats.xcodeproj"];
         NSDictionary *job=[primary.store taskFor:primary.text.string mode:@"run"];
         if (!job || !self.window.visible) { NSLog(@"DESKTOP_SMOKE_FAILED %@",primary.store.failure);return; }

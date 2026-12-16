@@ -4,13 +4,16 @@ mkdir -p work out
 mac=work/Orchid.app/Contents/MacOS
 mkdir -p "$mac" work/Orchid.app/Contents/Resources
 python3 editor/host.py work/Host.m
+cat cocoa/Views.m navigator/Table.m >> work/Host.m
 macsdk=$(xcrun --sdk macosx --show-sdk-path)
-for name in Workspace Editor Runner Project Collection; do
+for name in Workspace Editor Runner Project Collection FileIndex Sidebar; do
   xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -c "editor/$name.m" -o "work/$name.o"
 done
 xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc editor/TestFiles.m work/Workspace.o work/Project.o work/Collection.o -framework Foundation -o work/TestFiles
 work/TestFiles
-xcrun swiftc -target arm64-apple-macos14.0 -sdk "$macsdk" -parse-as-library editor/Metrics.swift work/Editor.o work/Workspace.o work/Runner.o work/Project.o work/Collection.o -framework WebKit -framework AppKit -framework Foundation -Xlinker -headerpad_max_install_names -Xlinker -force_load -Xlinker work/syntax/macosx/parser.a -o "$mac/Orchid"
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc editor/TestIndex.m work/FileIndex.o -framework Foundation -o work/TestIndex
+work/TestIndex
+xcrun swiftc -target arm64-apple-macos14.0 -sdk "$macsdk" -parse-as-library editor/Metrics.swift work/Editor.o work/Workspace.o work/Runner.o work/Project.o work/Collection.o work/Sidebar.o work/FileIndex.o -framework WebKit -framework AppKit -framework Foundation -Xlinker -headerpad_max_install_names -Xlinker -force_load -Xlinker work/syntax/macosx/parser.a -o "$mac/Orchid"
 cp "$mac/Orchid" work/MacProbe-mac
 cp work/syntax/macosx/SwiftSyntax-LICENSE.txt work/Orchid.app/Contents/Resources/
 cp -R work/Compiler work/Template work/Expedition work/Orchid.app/Contents/Resources/
@@ -28,7 +31,11 @@ for sdk in iphonesimulator iphoneos; do
   platform=ios
   target=arm64-apple-ios17.0
   if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; platform=iossimulator; fi
-  xcrun --sdk "$sdk" clang -fobjc-arc -target "$target" -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim -framework UIKit -framework QuartzCore -framework Foundation -framework Metal -framework CoreGraphics -framework GameController work/Host.m native/Build.m native/Archive.m -lz -o "$fw/AppKitShim"
+  aliases=()
+  for name in Font Color Image; do
+    aliases+=(-Xlinker -alias -Xlinker "_OBJC_CLASS_\$_Studio$name" -Xlinker "_OBJC_CLASS_\$_NS$name")
+  done
+  xcrun --sdk "$sdk" clang "${aliases[@]}" -fobjc-arc -target "$target" -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim -framework UIKit -framework QuartzCore -framework Foundation -framework Metal -framework CoreGraphics -framework GameController work/Host.m native/Build.m native/Archive.m -lz -o "$fw/AppKitShim"
   mkdir -p "$app/Native"
   python3 native/layout.py "$app/Native" "$sdk" --editor --standard
   cc="$app/Frameworks/OrcCC.framework"
