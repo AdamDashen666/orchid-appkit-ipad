@@ -17,14 +17,23 @@ def cli(*args,timeout=60):
     return res.stdout.strip()
 
 def data(*args):
-    return json.loads(cli('xcrun','simctl','list',*args,'-j'))[args[0]]
+    # First launch of CoreSimulator on a newly provisioned host can take over
+    # a minute. Retrying the read-only list operation cannot duplicate devices.
+    for attempt,limit in enumerate((120,210)):
+        result=run('xcrun','simctl','list',*args,'-j',timeout=limit)
+        if result.returncode==0:
+            data=json.loads(result.stdout)[args[0]]
+            require(isinstance(data,list),'unrecognized device listing')
+            return data
+        print('SIM_LIST_FAILED',args[0],attempt+1,result.returncode,result.stderr[:160],flush=True)
+    raise RuntimeError('no usable CoreSimulator inventory')
 
 def create():
     specs=[s for s in data('devicetypes') if 'iPad Pro' in s['name'] and '(M4)' in s['name']]
     systems=[s for s in data('runtimes') if s['isAvailable'] and '.iOS-' in s['identifier']]
     for system in sorted(systems,key=lambda s:tuple(map(int,s['version'].split('.'))),reverse=True):
         for spec in sorted(specs,key=lambda s:s['name']):
-            p=run('xcrun','simctl','create','Orchid clean install '+uuid.uuid4().hex[:6],spec['identifier'],system['identifier'])
+            p=run('xcrun','simctl','create','Orchid clean install '+uuid.uuid4().hex[:6],spec['identifier'],system['identifier'],timeout=160)
             if p.returncode:continue
             return str(uuid.UUID(p.stdout.strip())).upper(),dict(device=spec['name'],platform=system['version'])
     raise RuntimeError('Cannot create a fresh M4 iPad simulator')
@@ -76,7 +85,11 @@ def perform(device,app,identifier,entry='MacProbe'):
                                  and marker.is_file() and marker.read_text()=='APPKIT_WINDOW_READY')
     if stderr.is_file():
         text=stderr.read_bytes()[:32768].decode('utf-8','replace')
-        r['dyld']=[s[:340].replace(str(Path.home()),'<home>').replace(device,'<sim>') for s in text.splitlines()
+        def summarize(line):
+            line=line.replace(str(Path.home()),'<home>').replace(device,'<sim>')
+            line=re.sub('[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',line)
+            return line[:1250]
+        r['dyld']=[summarize(s) for s in text.splitlines()
                    if any(k in s for k in ('Library not loaded','Reason:','incompatible','Symbol not found','platform','APPKIT_WINDOW_READY'))][:6]
     if pid:r['terminate']=record('terminate',device,identifier)
     require(r['launch']['status']!=0 or pid is not None,'unidentified process')
