@@ -62,9 +62,14 @@ enum Workbench {
         views.addDependency(on:models.id,platformFilters:[])
         release.addDependency(on:views.id,platformFilters:[])
         let token=UUID().uuidString
+        var settings=PIF.BuildSettings()
+        #if os(iOS)
+        settings.SDKROOT="orchid1.0"
+        settings.SUPPORTED_PLATFORMS=["orchid"]
+        #endif
         for config in ["Debug","Release"] {
-            project.addBuildConfig(name:config)
-            for t in project.targets {t.addBuildConfig(name:config)}
+            project.addBuildConfig(name:config,settings:settings)
+            for t in project.targets {t.addBuildConfig(name:config,settings:settings)}
         }
         for t in project.targets {t.signature=token+"-"+t.id}
         let serializer=Serializer()
@@ -104,6 +109,22 @@ enum Workbench {
                                "Version":"1.0","Aliases":["default"]]
         try PropertyListSerialization.data(fromPropertyList:tool,format:.xml,options:0)
             .write(to:descriptor.appendingPathComponent("ToolchainInfo.plist"),options:.atomic)
+        // These aggregate targets run entirely on the client. The registry
+        // still requires a platform and an SDK record, even without sources.
+        // These two plists describe Orchid only and contain no Apple SDK data.
+        let platform=localDeveloper.appendingPathComponent("Platforms/Orchid.platform",isDirectory:true)
+        let sysroot=platform.appendingPathComponent("Developer/SDKs/Orchid.sdk",isDirectory:true)
+        try fm.createDirectory(at:sysroot,withIntermediateDirectories:true)
+        let manifest:[String:Any]=["Name":"orchid","Type":"Platform","Description":"Orchid Planning",
+            "Identifier":"org.localtest.orchid.planning","FamilyName":"Orchid",
+            "FamilyIdentifier":"org.localtest.orchid","Version":"1.0","IsDeploymentPlatform":"NO"]
+        let sdk:[String:Any]=["CanonicalName":"orchid1.0","DisplayName":"Orchid Aggregate Metadata",
+            "Version":"1.0","IsBaseSDK":"YES","DefaultProperties":["PLATFORM_NAME":"orchid"]]
+        for (url,info) in [(platform.appendingPathComponent("Info.plist"),manifest),
+                           (sysroot.appendingPathComponent("SDKSettings.plist"),sdk)] {
+            try PropertyListSerialization.data(fromPropertyList:info,format:.xml,options:0)
+                .write(to:url,options:.atomic)
+        }
         #endif
         let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic { input,output,plugins,completion in
             swiftbuildServiceEntryPoint(inputFD:input,outputFD:output,pluginsDirectory:plugins,completion:completion)
@@ -169,6 +190,12 @@ enum Workbench {
         let value=try await session.evaluateMacroAsString("TARGET_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
         try require(value=="Orchard","macro evaluation")
         log("SWB_SETTING \(environment) TARGET_NAME=\(value)")
+        #if os(iOS)
+        let platform=try await session.evaluateMacroAsString("PLATFORM_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
+        let sdk=try await session.evaluateMacroAsString("SDK_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
+        log("SWB_REGISTRY \(environment) \(platform) \(sdk)")
+        try require(platform=="orchid" && sdk=="orchid1.0","unexpected platform")
+        #endif
         var request=SWBBuildRequest()
         request.parameters=params
         request.add(target:SWBConfiguredTarget(guid:"T3",parameters:params))
