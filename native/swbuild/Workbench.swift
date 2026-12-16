@@ -1,0 +1,172 @@
+import Foundation
+import SwiftBuild
+import SWBProjectModel
+import SWBBuildService
+
+enum WorkbenchError: Error {
+    case validation(String)
+    case externalTool
+}
+
+private struct Serializer: IDEPIFSerializer {
+    func objectSignature(_ object: any IDEPIFObject) -> String {
+        // The objects below use explicit, per-run signatures.
+        return "Orchid-\(pifEncodingSchemaVersion)-\(type(of:object).pifObjectTypeName)"
+    }
+}
+
+private struct NoExternalTools: SWBPlanningOperationDelegate {
+    func provisioningTaskInputs(targetGUID: String,
+            provisioningSourceData: SWBProvisioningTaskInputsSourceData) async -> SWBProvisioningTaskInputs {
+        SWBProvisioningTaskInputs(identitySerialNumber:nil)
+    }
+    func executeExternalTool(commandLine: [String], workingDirectory: String?,
+            environment: [String:String]) async throws -> SWBExternalToolResult {
+        throw WorkbenchError.externalTool
+    }
+}
+
+enum Workbench {
+    static var environment:String {
+        #if targetEnvironment(simulator)
+        return "sim"
+        #elseif os(iOS)
+        return "device"
+        #else
+        return "mac"
+        #endif
+    }
+    private static func require(_ condition:Bool,_ reason:String) throws {
+        if !condition {throw WorkbenchError.validation(reason)}
+    }
+
+    // One project with two dependencies and an unrelated target. The unrelated
+    // target must be returned by workspaceInfo but excluded from the closure.
+    static func makePIF(_ base:URL) throws -> SWBPropertyListItem {
+        let project=PIF.Project(id:"P1",path:base.appendingPathComponent("Orchard.xcodeproj").path,
+                          projectDir:base.path,name:"Orchard",isPackage:false)
+        let models=project.addAggregateTarget(id:"T1",name:"Model")
+        let views=project.addAggregateTarget(id:"T2",name:"Views")
+        let release=project.addAggregateTarget(id:"T3",name:"Orchard")
+        _=project.addAggregateTarget(id:"T4",name:"Unused")
+        views.addDependency(on:models.id,platformFilters:[])
+        release.addDependency(on:views.id,platformFilters:[])
+        let token=UUID().uuidString
+        for config in ["Debug","Release"] {
+            project.addBuildConfig(name:config)
+            for t in project.targets {t.addBuildConfig(name:config)}
+        }
+        for t in project.targets {t.signature=token+"-"+t.id}
+        let serializer=Serializer()
+        let content:PIFDict=["guid":"W1","name":"Expedition","path":base.appendingPathComponent("Expedition.xcworkspace").path,"projects":[token+"-P1"]]
+        var records:[PIFDict]=[
+            ["type":"workspace","signature":token+"-W1","contents":content],
+            ["type":"project","signature":token+"-P1","contents":project.serialize(to:serializer)]]
+        for t in project.targets {
+            records.append(["type":"target","signature":token+"-"+t.id,"contents":t.serialize(to:serializer)])
+        }
+        return try SWBPropertyListItem(unsafePropertyList:records)
+    }
+
+    typealias Log = @Sendable (String) -> Void
+    static func run(log:@escaping Log) async throws {
+        let fm=FileManager.default
+        let base=fm.temporaryDirectory.appendingPathComponent("Orchid-"+UUID().uuidString,isDirectory:true)
+        let resources=Bundle.main.resourceURL ?? Bundle.main.bundleURL
+        let cache=base.appendingPathComponent("Cache")
+        let localDeveloper=base.appendingPathComponent("Developer")
+        for dir in [base,cache,localDeveloper] {
+            try fm.createDirectory(at:dir,withIntermediateDirectories:true)
+        }
+        defer {try? fm.removeItem(at:base)}
+        let pif=try makePIF(base)
+        log("SWB_PIF_READY \(environment) \(pifEncodingSchemaVersion) 1 4")
+        #if os(macOS)
+        let developer=ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? localDeveloper.path
+        #else
+        let developer=localDeveloper.path
+        #endif
+        let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic(swiftbuildServiceEntryPoint))
+        do {
+            try await service.checkAlive()
+            let before=try await service.listSessions()
+            try require(before.isEmpty,"initial session")
+            log("SWB_LIVE \(environment) 0")
+            let (result,diagnostics)=await service.createSession(name:"Orchid",developerPath:developer,
+                resourceSearchPaths:[resources.path],cachePath:cache.path,inferiorProductsPath:nil,environment:[:])
+            for d in diagnostics.prefix(32) {log("SWB_SESSION_DIAGNOSTIC \(d.kind) \(d.message.prefix(250))")}
+            let session=try result.get()
+            do {
+                let active=try await service.listSessions()
+                try require(Array(active.values)==["Orchid"],"expected one active session")
+                log("SWB_SESSION_OPEN \(environment) \(active.count)")
+                try await evaluate(session,base:base,pif:pif,log:log)
+            } catch {
+                try? await session.close()
+                throw error
+            }
+            try await session.close()
+            let closed=try await service.listSessions()
+            try require(closed.isEmpty,"session still present")
+            try await service.checkAlive()
+            log("SWB_SESSION_CLOSED \(environment) 0")
+        } catch {
+            await service.close()
+            throw error
+        }
+        await service.close()
+        log("SWB_PLAN_PASS \(environment) in-process")
+    }
+
+    private static func evaluate(_ session:SWBBuildServiceSession,base:URL,pif:SWBPropertyListItem,
+                         log:@escaping Log) async throws {
+        try await session.setUserPreferences(enableDebugActivityLogs:false,enableBuildDebugging:false,
+            enableBuildSystemCaching:false,activityTextShorteningLevel:0,usePerConfigurationBuildLocations:true,
+            allowsExternalToolExecution:false)
+        let env=["HOME":base.path,"TMPDIR":base.path]
+        try await session.setUserInfo(SWBUserInfo(userName:"orchid",groupName:"orchid",uid:Int(getuid()),
+            gid:Int(getgid()),homeDirectory:base.path,processEnvironment:env,buildSystemEnvironment:env))
+        try await session.sendPIF(pif)
+        let info=try await session.workspaceInfo()
+        let names=info.targetInfos.sorted{$0.guid < $1.guid}.map{$0.guid+"="+$0.targetName}
+        try require(names==["T1=Model","T2=Views","T3=Orchard","T4=Unused"] &&
+            info.targetInfos.allSatisfy{$0.projectName=="Orchard"},"PIF target mismatch")
+        log("SWB_WORKSPACE \(environment) \(names.joined(separator:","))")
+        var params=SWBBuildParameters()
+        params.action="build"
+        params.configurationName="Debug"
+        let closure=try await session.computeDependencyClosure(targetGUIDs:["T3"],buildParameters:params,includeImplicitDependencies:false)
+        log("SWB_CLOSURE \(environment) \(closure.joined(separator:","))")
+        try require(closure.sorted()==["T1","T2","T3"],"incorrect dependency closure")
+        let value=try await session.evaluateMacroAsString("TARGET_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
+        try require(value=="Orchard","macro evaluation")
+        log("SWB_SETTING \(environment) TARGET_NAME=\(value)")
+        var request=SWBBuildRequest()
+        request.parameters=params
+        request.add(target:SWBConfiguredTarget(guid:"T3",parameters:params))
+        for planOnly in [true,false] {
+            let op:SWBBuildOperation
+            if planOnly {op=try await session.createBuildOperationForBuildDescriptionOnly(request:request,delegate:NoExternalTools())}
+            else {op=try await session.createBuildOperation(request:request,delegate:NoExternalTools())}
+            var described=false,events=0,tasks=0
+            let mode=planOnly ? "description":"aggregate"
+            for await event in try await op.start() {
+                events += 1
+                switch event {
+                case .reportBuildDescription(let d):
+                    described = !d.buildDescriptionID.isEmpty
+                    log("SWB_DESCRIPTION \(environment) \(mode) \(d.buildDescriptionID.prefix(32))")
+                case .diagnostic(let d):log("SWB_BUILD_DIAGNOSTIC \(d.kind) \(d.message.prefix(250))")
+                case .taskStarted(let t):
+                    tasks += 1
+                    if tasks<=16 {log("SWB_TASK \(t.ruleInfo.prefix(128))")}
+                case .buildCompleted(let b):log("SWB_COMPLETED \(mode) \(b.result)")
+                default:break
+                }
+            }
+            await op.waitForCompletion()
+            log("SWB_OP \(environment) \(mode) \(op.state) events=\(events) tasks=\(tasks)")
+            try require(op.state == .succeeded && events>0 && (!planOnly || described),"build operation "+mode)
+        }
+    }
+}

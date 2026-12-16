@@ -8,7 +8,7 @@ on:
         default: macos-26
       scope:
         type: choice
-        options: [sim, device, mac, model]
+        options: [sim, device, mac, model, plan-sim, plan-mac, plan-device]
         default: sim
 permissions:
   contents: read

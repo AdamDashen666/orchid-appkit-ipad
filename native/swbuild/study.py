@@ -41,9 +41,10 @@ def prepare():
     cli('git','-C',swift,'checkout','--detach','-q','FETCH_HEAD')
     require(cli('git','-C',swift,'rev-parse','HEAD')==rev,'source revision mismatch')
     shutil.copyfile(source/'Package.swift',sample/'Package.swift')
-    for n,d in [('ProjectTest','Model'),('ServiceTest','Service')]:
+    for n,d in [('ProjectTest','Model'),('ServiceTest','Service'),('PlanTest','Plan')]:
         (sample/d).mkdir()
         shutil.copyfile(source/(n+'.swift'),sample/d/(n+'.swift'))
+    shutil.copyfile(source/'Workbench.swift',sample/'Plan'/'Workbench.swift')
     if (source/'Package.resolved').is_file():shutil.copyfile(source/'Package.resolved',sample/'Package.resolved')
     status=call('resolve',['xcrun','swift','package','resolve'],540)
     if status:status=call('resolve-retry',['xcrun','swift','package','resolve'],540)
@@ -59,11 +60,17 @@ def build(tag,product):
                 'mac':('macosx','arm64-apple-macos15.0')}[tag]
     flags=['xcrun','swift','build','--disable-automatic-resolution','-j','3','--triple',target,'--sdk',cli('xcrun','--sdk',sdk,'--show-sdk-path'),
            '-Xswiftc','-gnone','-Xcc','-g0','-Xcxx','-g0']
+    if tag!='mac':
+        sdkroot=cli('xcrun','--sdk',sdk,'--show-sdk-path')
+        flags.extend(['-Xlinker','-syslibroot','-Xlinker',sdkroot])
     step=tag+'-'+product
     status=call(step,flags+['--product',product],1700)
     if status:return None
     binary=Path(subprocess.check_output(flags+['--show-bin-path'],cwd=sample,text=True).strip())/product
     require(binary.is_file(),'missing executable')
+    if product=='PlanTest':
+        for folder in sorted(binary.parent.glob('*.bundle')):
+            print('SWB_RESOURCE',folder.name,len(list(folder.rglob('*.xcspec'))))
     cli('codesign','--force','-s','-',binary)
     cli('codesign','--verify','--strict',binary)
     info=cli('xcrun','vtool','-show-build',binary)+'\n'+cli('xcrun','otool','-L',binary)
@@ -75,8 +82,11 @@ def main():
     for directory in [out,work]:directory.mkdir(exist_ok=True)
     prepare()
     mode=os.getenv('ORCHID_SWB_SCOPE','sim')
-    require(mode in ['sim','device','mac','model'],'unknown Swift Build scope')
-    tag='sim' if mode=='model' else mode
+    require(mode in ['sim','device','mac','model','plan-sim','plan-mac','plan-device'],'unknown Swift Build scope')
+    tag='sim' if mode=='model' else mode.split('-')[-1]
+    if mode.startswith('plan-'):
+        markers.clear()
+        markers['PlanTest']='SWB_PLAN_PASS'
     observations={}
     device=None
     try:
