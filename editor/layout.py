@@ -1,9 +1,9 @@
 import sys,plistlib,os
 from pathlib import Path
 sdk=sys.argv[1]
-common=dict(CFBundleName="Orchid",CFBundleExecutable="Orchid",CFBundleIdentifier="org.localtest.orchideditor",CFBundleDisplayName="Orchid",CFBundleVersion="14",CFBundleShortVersionString="0.11.2",CFBundlePackageType="APPL")
+common=dict(CFBundleName="Orchid",CFBundleExecutable="Orchid",CFBundleIdentifier="org.localtest.orchideditor",CFBundleDisplayName="Orchid",CFBundleVersion="16",CFBundleShortVersionString="0.12.0",CFBundlePackageType="APPL")
 if os.environ.get('ORCHID_SOURCE_ENGINE'):
-    common.update(CFBundleShortVersionString="0.11.3",CFBundleVersion="15")
+    common.update(CFBundleShortVersionString="0.12.1",CFBundleVersion="17")
 if sdk=="macosx":
     Path("work/Orchid.app/Contents/Info.plist").write_bytes(plistlib.dumps(dict(common,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)))
     sys.exit()

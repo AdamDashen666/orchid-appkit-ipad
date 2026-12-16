@@ -5,15 +5,15 @@ mac=work/Orchid.app/Contents/MacOS
 mkdir -p "$mac" work/Orchid.app/Contents/Resources
 python3 editor/host.py work/Host.m
 macsdk=$(xcrun --sdk macosx --show-sdk-path)
-for name in Workspace Editor Runner Project; do
+for name in Workspace Editor Runner Project Collection; do
   xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -c "editor/$name.m" -o "work/$name.o"
 done
-xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc editor/TestFiles.m work/Workspace.o work/Project.o -framework Foundation -o work/TestFiles
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc editor/TestFiles.m work/Workspace.o work/Project.o work/Collection.o -framework Foundation -o work/TestFiles
 work/TestFiles
-xcrun swiftc -target arm64-apple-macos14.0 -sdk "$macsdk" -parse-as-library editor/Metrics.swift work/Editor.o work/Workspace.o work/Runner.o work/Project.o -framework WebKit -framework AppKit -framework Foundation -Xlinker -headerpad_max_install_names -Xlinker -force_load -Xlinker work/syntax/macosx/parser.a -o "$mac/Orchid"
+xcrun swiftc -target arm64-apple-macos14.0 -sdk "$macsdk" -parse-as-library editor/Metrics.swift work/Editor.o work/Workspace.o work/Runner.o work/Project.o work/Collection.o -framework WebKit -framework AppKit -framework Foundation -Xlinker -headerpad_max_install_names -Xlinker -force_load -Xlinker work/syntax/macosx/parser.a -o "$mac/Orchid"
 cp "$mac/Orchid" work/MacProbe-mac
 cp work/syntax/macosx/SwiftSyntax-LICENSE.txt work/Orchid.app/Contents/Resources/
-cp -R work/Compiler work/Template work/Orchid.app/Contents/Resources/
+cp -R work/Compiler work/Template work/Expedition work/Orchid.app/Contents/Resources/
 python3 editor/layout.py macosx
 codesign --force --sign - work/Orchid.app
 otool -L work/MacProbe-mac | tee out/mac-load.txt
@@ -39,7 +39,7 @@ for sdk in iphonesimulator iphoneos; do
   codesign -fs - "$cc"
   cp work/syntax/macosx/SwiftSyntax-LICENSE.txt "$app/"
   cp work/icons/*.png "$app/"
-  cp -R work/Compiler work/Template "$app/"
+  cp -R work/Compiler work/Template work/Expedition "$app/"
   python3 editor/layout.py "$sdk"
   python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
   python3 scripts/paths.py "$app/MacProbe"

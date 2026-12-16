@@ -7,6 +7,9 @@ for name in Orchard-01.ipa Orchard-02.ipa Orchard-03.ipa Orchard-03.sim.zip; do
     cp "$docs/$name" out/
 done
 cp "$docs/Orchard-01.sim.zip" out/Orchard.sim.zip
+if [[ -f "$docs/Orchard-04.ipa" ]]; then
+    cp "$docs/Orchard-04.ipa" "$docs/Orchard-04.sim.zip" out/
+fi
 cp "$docs/Orchard-01/Score.swift" out/Updated.swift
 python3 native/check_export.py out
 for mode in sim device; do

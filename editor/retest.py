@@ -23,6 +23,12 @@ def check(folder,reference=None):
     assert 'ORCHARD_EDIT_PASS 45 52 45' in read('rebuilt-ui.log')
     assert 'EXPORTED_WASI_PASS' in read('export-replay.log')
     assert 'PULSE_LAUNCH_PASS' in read('pulse-tests.log')
+    if (folder/'Orchard-04.ipa').exists() or 'ORCHID_WORKSPACE_PASS' in read('ui.log'):
+        assert 'ORCHID_WORKSPACE_PASS TrailStats 42 Orchard-04' in read('ui.log')
+        assert check_export(folder/'Orchard-04.ipa')==check_export(folder/'Orchard-01.ipa')
+        assert 'CONSOLE Total: 42 km' in read('ui.log')
+        if reference:assert check_export(reference/'Orchard-04.ipa')==check_export(folder/'Orchard-04.ipa')
+        print("WORKSPACE_MEMBERS_CONFIRMED",selected)
     if reference:
         assert (reference/'simulator-sha256.txt').read_bytes()==(folder/'simulator-sha256.txt').read_bytes()
         assert (reference/'TrailStats-01.wasm').read_bytes()==(folder/'TrailStats-01.wasm').read_bytes()

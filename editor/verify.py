@@ -96,6 +96,19 @@ def verify(folder,ui=True):
     print("Xcode and Orchid simulator apps accepted all four taps with matching results")
     require("ORCHID_CHILD_READY score=42" in (folder/"child.log").read_text(encoding="utf-8"),"child UI result mismatch")
     d1=check_export(folder/"Orchard-01.ipa")
+    if build>=16:
+        evidence=(folder/"collection.log").read_text(encoding="utf-8")
+        require("ORCHID_WORKSPACE_READER_PASS" in evidence and "XCODE_WORKSPACE_PASS" in evidence,"incomplete workspace control")
+        require("ORCHID_WORKSPACE_PASS TrailStats 42 Orchard-04" in log,"member selection missing")
+        require(d1==check_export(folder/"Orchard-04.ipa"),"workspace changed native code")
+        require(check_export(folder/"Orchard.sim.zip",True)==check_export(folder/"Orchard-04.sim.zip",True),"workspace changed simulator code")
+        with zipfile.ZipFile(ipa) as z,zipfile.ZipFile(folder/"Expedition-workspace.zip") as sample:
+            files={n for n in sample.namelist() if not n.endswith("/")}
+            appRoot="Payload/Orchid.app/"
+            embedded={n[len(appRoot):] for n in z.namelist() if n.startswith(appRoot+"Expedition/") and not n.endswith("/")}
+            require(files==embedded and "Expedition/Expedition.xcworkspace/contents.xcworkspacedata" in files,"workspace contents")
+            for f in files:require(z.read(appRoot+f)==sample.read(f),"workspace mismatch "+f)
+        print("WORKSPACE_VERIFIED both schemes and both Orchard code sections match")
     require(d1==check_export(folder/"Orchard-02.ipa"),"native repeated code mismatch")
     check_export(folder/"Orchard.sim.zip",True)
     with zipfile.ZipFile(folder/"Orchard-resign.ipa") as sample:

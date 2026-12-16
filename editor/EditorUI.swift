@@ -302,7 +302,48 @@ final class EditorUI: XCTestCase {
         output("LLD    0")
         capture("Pulse-Project")
         print("ORCHID_PULSE_PASS")
+        // Archived builds 14 and older do not include the workspace sample.
+        #if ORCHID_LEGACY_REPLAY
+        do {
+            print("ORCHID_UI_PASS")
+            return
+        }
+        #else
+        menu("tools","新建工作区示例")
+        expect("工作区摘要")
+        XCTAssertEqual(app.staticTexts["file"].label,"Expedition.xcworkspace")
+        let overview = editor.value as? String ?? ""
+        XCTAssertTrue(overview.contains("2 个工程") && overview.contains("Support/Distance.swift"))
+        XCTAssertTrue(overview.contains("Window.m") && !overview.contains("Excluded.swift"))
+        tap("save")
+        expect("只读")
+        tap("run")
+        expect("选择工作区工程")
+        output("Trails/TrailStats.xcodeproj")
+        output("Orchard/Orchard.xcodeproj")
+        capture("Workspace")
+        menu("choices","Trails/TrailStats.xcodeproj")
+        expect("工程摘要")
+        XCTAssertEqual(app.staticTexts["file"].label,"TrailStats.xcodeproj")
+        tap("run")
+        expect("运行完成",timeout:125)
+        output("Total: 42 km")
+        capture("Member-WASI")
+        menu("tools","返回工作区")
+        expect("工作区摘要")
+        tap("export")
+        expect("选择工作区工程")
+        menu("choices","Orchard/Orchard.xcodeproj")
+        expect("工程摘要")
+        XCTAssertEqual(app.staticTexts["file"].label,"Orchard.xcodeproj")
+        tap("run")
+        expect("IPA 已导出",timeout:80)
+        output("Orchard-04.ipa")
+        output("LLD    0")
+        capture("Member-IPA")
+        print("ORCHID_WORKSPACE_PASS TrailStats 42 Orchard-04")
         print("ORCHID_UI_PASS")
+        #endif
     }
 }
 

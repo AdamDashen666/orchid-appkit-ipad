@@ -74,6 +74,9 @@ jobs:
         run: |
           bash native/reference.sh
           bash native/pulse-reference.sh
+      - name: Build both schemes in the local workspace example
+        shell: bash
+        run: bash editor/collection.sh 2>&1 | tee out/collection.log
       - uses: actions/cache@v4
         with:
           path: work/oss-swift
