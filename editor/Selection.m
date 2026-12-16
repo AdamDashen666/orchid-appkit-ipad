@@ -12,6 +12,7 @@
     [panel beginWithCompletionHandler:^(NSModalResponse response) {
         // In the app's own container accessing the scope may legitimately
         // return NO. The coordinator and descriptor checks enforce actual access.
+        NSLog(@"ORCHID_PANEL_RESPONSE %ld",(long)response);
         if (response==NSModalResponseCancel) { done(nil,nil);return; }
         NSURL *url=panel.URL;
         if (response!=NSModalResponseOK || !url.isFileURL || panel.URLs.count!=1) {

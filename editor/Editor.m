@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import "Workspace.h"
 #import "Sidebar.h"
+#import "Selection.h"
 #import "Runner.h"
 #import "../native/Build.h"
 extern NSInteger EditorLineCount(const char *);
@@ -36,7 +37,7 @@ static BOOL desktopSmoke(void) {
 @property(strong) NSDictionary *choiceSnapshot;
 @property NSInteger choiceRevision;
 @property(strong) OrchidSidebar *sidebar;
-@property BOOL dirty,opening,nativeBusy;
+@property BOOL dirty,opening,nativeBusy,importing;
 @property NSInteger revision;
 @end
 
@@ -148,6 +149,11 @@ static BOOL desktopSmoke(void) {
 - (void)refreshList {
     NSMenu *menu=[[NSMenu alloc] initWithTitle:@"打开"];
     [menu addItemWithTitle:@"打开" action:NULL keyEquivalent:@""];
+    for (NSArray *entry in @[@[@"导入单个文件",@NO],@[@"导入工程文件夹",@YES]]) {
+        NSMenuItem *item=[menu addItemWithTitle:entry[0] action:@selector(importSelection:) keyEquivalent:@""];
+        item.target=self;
+        item.representedObject=entry[1];
+    }
     NSArray *files=self.store.files;
     [self.sidebar refresh:files selected:self.store.path];
     for (NSString *name in files) {
@@ -180,9 +186,38 @@ static BOOL desktopSmoke(void) {
     [self refreshList]; [self update:self.store.isCollection?@"工作区摘要 · 只读":(self.store.isProject?@"工程摘要 · 只读":@"已打开")];
 }
 - (BOOL)canSwitch {
+    if (self.importing) { [self update:@"请等待文件导入完成"];return NO; }
     if (self.nativeBusy) { [self update:@"请等待原生构建完成"];return NO; }
     if (!self.dirty) return YES;
     [self update:@"请先保存或存副本"]; return NO;
+}
+- (void)importSelection:(NSMenuItem *)sender {
+    if (![self canSwitch]) return;
+    BOOL directory=[sender.representedObject boolValue];
+    NSInteger revision=self.revision;
+    self.importing=YES;
+    [self update:directory?@"请选择包含工程和源码的文件夹":@"请选择 UTF-8 源文件"];
+    NSURL *root=[NSURL fileURLWithPath:self.store.root isDirectory:YES];
+    // Let UIKit finish dismissing the menu before presenting the system browser.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,220*NSEC_PER_MSEC),dispatch_get_main_queue(),^{
+        [OrchidSelection chooseFolder:directory start:nil documents:root result:^(NSString *path,NSError *error){
+            self.importing=NO;
+            if (!path) {
+                [self update:error?error.localizedDescription:@"已取消导入"];
+                return;
+            }
+            [self refreshList];
+            // A user can keep editing while a provider finishes coordination.
+            // Never replace a modified buffer or switch during compilation.
+            if (self.dirty || self.revision!=revision || self.nativeBusy || self.runner.busy) {
+                [self update:[NSString stringWithFormat:@"已导入 %@，当前编辑已保留",path.pathComponents.firstObject]];
+                return;
+            }
+            [self show:path];
+            if ([self.store.path isEqual:path])
+                [self update:[NSString stringWithFormat:@"已导入副本 · %@",path.pathComponents.firstObject]];
+        }];
+    });
 }
 - (void)fromMenu:(id)sender {
     if ([self canSwitch]) [self show:[sender title]];

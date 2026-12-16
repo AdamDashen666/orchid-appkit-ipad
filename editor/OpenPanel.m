@@ -55,18 +55,35 @@ static NSOpenPanel *activeOrchidPanel;
     [gRootVC presentViewController:picker animated:YES completion:^{
         NSLog(@"ORCHID_OPEN_PRESENTED %d %d",self.canChooseFiles,self.canChooseDirectories);
     }];
-    if (!picker.presentingViewController && !gRootVC.presentedViewController)
-        dispatch_async(dispatch_get_main_queue(),^{ [self finish:-1001 url:nil]; });
+    // UIKit may defer presentation of the remote Files controller. An immediate
+    // nil presentingViewController is not an error. Only check a still-pending
+    // request later and let the normal delegate response take priority.
+    __weak NSOpenPanel *weakPanel=self;
+    __weak UIDocumentPickerViewController *pending=picker;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW,15*NSEC_PER_SEC),dispatch_get_main_queue(),^{
+        NSOpenPanel *panel=weakPanel;
+        UIDocumentPickerViewController *current=pending;
+        if (!panel || activeOrchidPanel!=panel || panel.picker!=current) return;
+        if (!current || (!current.presentingViewController && !current.viewIfLoaded.window && !gRootVC.presentedViewController)) {
+            NSLog(@"ORCHID_OPEN_NO_PRESENTATION");
+            [panel finish:-1001 url:nil];
+        }
+    });
 }
 - (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     if (self.picker!=picker) return;
+    NSLog(@"ORCHID_OPEN_PICK_COUNT %lu",(unsigned long)urls.count);
+    if (!urls.count) { [self finish:0 url:nil];return; }
     NSURL *url=urls.count==1 && urls.firstObject.isFileURL?urls.firstObject:nil;
     [self finish:url?1:-1001 url:url];
 }
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)picker {
+    NSLog(@"ORCHID_OPEN_CANCELLED");
     if (self.picker==picker) [self finish:0 url:nil];
 }
 - (void)presentationControllerDidDismiss:(UIPresentationController *)presentation {
-    if (presentation.presentedViewController==self.picker) [self finish:0 url:nil];
+    if (presentation.presentedViewController==self.picker) {
+        dispatch_async(dispatch_get_main_queue(),^{[self finish:0 url:nil];});
+    }
 }
 @end

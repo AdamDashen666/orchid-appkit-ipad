@@ -63,6 +63,8 @@ xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -desti
     -derivedDataPath work/Derived -parallel-testing-enabled NO -only-testing:OrchidUITests/FilesUI \
     -resultBundlePath work/Files.xcresult > out/ui.log 2>&1 || status=$?
 tail -36 out/ui.log
+xcrun simctl spawn "$id" log show --style compact --last 10m --predicate 'process == "MacProbe" AND (eventMessage BEGINSWITH "ORCHID_" OR eventMessage BEGINSWITH "FILES_")' > out/files-events.log || true
+cat out/files-events.log
 xcrun xcresulttool export attachments --path work/Files.xcresult --output-path work/attachments || true
 xcrun simctl get_app_container "$id" org.localtest.macprobe.files data > work/container.txt
 python3 - <<'PY'
@@ -72,10 +74,11 @@ d=Path('work/attachments')
 if (d/'manifest.json').is_file():
     for case in json.loads((d/'manifest.json').read_bytes()):
         for item in case.get('attachments',[]):
-            for key in ['file','folder','select','preserve','result','failure','project','copied','open']:
+            for key in ['file','folder-open','folder','select','preserve','result','failure','project','copied','open']:
                 name='Files-'+key
                 if name in item.get('suggestedHumanReadableName',''):
                     shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')
+                    break
 p=Path(Path('work/container.txt').read_text().strip())/'Documents'
 udid=Path('work/device.txt').read_text()
 assert p.is_absolute() and udid.lower() in str(p).lower()
@@ -90,5 +93,6 @@ print('FILES_OBSERVED',list(seen))
 PY
 test "$status" == 0
 grep -q FILES_COPY_AND_CANCEL_PASS out/ui.log
-python3 -c "import json; assert 'Import-01/Distance.swift' in json.load(open('out/observed.json'))"
+grep -q FILES_FOLDER_COPY_PASS out/ui.log
+python3 -c "import json; assert {'Import-01/Distance.swift','Import-02/main.swift'} <= set(json.load(open('out/observed.json')))"
 echo STUDIO_FILES_PASS

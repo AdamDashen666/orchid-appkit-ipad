@@ -18,7 +18,7 @@ static BOOL allowed(NSString *name) {
         if (![NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil].count) {
             [@{@"Trails.swift":example,@"Check.swift":@"import Testing\n\n// 工具 → 运行测试\n@Test func total() {\n    #expect([3, 5, 8].reduce(0, +) == 16)\n}\n",
               @"JSON.swift":@"import Foundation\n\nlet data = Data(\"[3,5,8]\".utf8)\nlet values = try JSONDecoder().decode([Int].self, from: data)\nprint(values.reduce(0, +))\n",
-              @"Notes.md":@"# Orchid\n\n点「运行」在本机编译并运行 Swift 程序。目标为 WebAssembly，包含 WASI 版 Foundation。暂不支持 UIKit 或 SwiftUI。\n「工具」中的运行测试支持 Swift Testing。光标停在符号上可用快速帮助、定义、引用等操作。\n「语法」仅解析。「类型」会检查类型，不会运行。\n多文件示例在 Sample/main.swift。同一子目录中的其他 .swift 文件会一并编译，stdin.txt 作为标准输入。请先保存其他文件，在主文件中运行。\n将 UTF-8 文件放到此 App 的本机目录，点刷新即可打开。\n"} enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
+              @"Notes.md":@"# Orchid\n\n点「运行」在本机编译并运行 Swift 程序。目标为 WebAssembly，包含 WASI 版 Foundation。暂不支持 UIKit 或 SwiftUI。\n「工具」中的运行测试支持 Swift Testing。光标停在符号上可用快速帮助、定义、引用等操作。\n「语法」仅解析。「类型」会检查类型，不会运行。\n多文件示例在 Sample/main.swift。同一子目录中的其他 .swift 文件会一并编译，stdin.txt 作为标准输入。请先保存其他文件，在主文件中运行。\n点「打开」导入单个 UTF-8 文件或工程文件夹。只编辑独立副本。也可将文件放到本机目录后点刷新。\n"} enumerateKeysAndObjectsUsingBlock:^(NSString *name, NSString *value, BOOL *stop) {
                 [[value dataUsingEncoding:NSUTF8StringEncoding] writeToFile:[root stringByAppendingPathComponent:name] options:NSDataWritingWithoutOverwriting error:nil];
             }];
             NSString *template=[NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"Template"];

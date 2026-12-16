@@ -159,6 +159,13 @@ final class EditorUI: XCTestCase {
         expect("请先保存")
         XCTAssertEqual(editor.value as? String,good)
         print("ORCHID_TREE_DIRTY_PASS")
+        #if ORCHID_FILES_PANEL
+        menu("open","导入单个文件")
+        expect("请先保存")
+        XCTAssertEqual(editor.value as? String,good)
+        XCTAssertFalse(app.buttons["Cancel"].firstMatch.exists)
+        print("ORCHID_IMPORT_DIRTY_PASS")
+        #endif
         #endif
         tap("new")
         expect("请先保存")
@@ -389,6 +396,21 @@ final class EditorUI: XCTestCase {
         output("LLD    0")
         capture("Member-IPA")
         print("ORCHID_WORKSPACE_PASS TrailStats 42 Orchard-04")
+        #if ORCHID_FILES_PANEL
+        let previousDocument=app.staticTexts["file"].label
+        let originalText=editor.value as? String
+        for selection in ["导入单个文件","导入工程文件夹"] {
+            menu("open",selection)
+            let cancel=app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.waitForExistence(timeout:18),app.debugDescription)
+            capture(selection=="导入单个文件" ? "Pick-One" : "Pick-Folder")
+            cancel.tap()
+            expect("已取消导入")
+            XCTAssertEqual(app.staticTexts["file"].label,previousDocument)
+            XCTAssertEqual(editor.value as? String,originalText)
+        }
+        print("ORCHID_IMPORT_CANCEL_PASS")
+        #endif
         print("ORCHID_UI_PASS")
         #endif
     }

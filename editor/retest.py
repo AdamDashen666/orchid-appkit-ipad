@@ -33,6 +33,10 @@ def check(folder,reference=None):
         assert 'ORCHID_FILE_TREE_PASS' in read('ui.log') and 'ORCHID_TREE_DIRTY_PASS' in read('ui.log')
         assert all((folder/(image+'.png')).stat().st_size>10000 for image in ('File-Tree','File-Filter'))
         print('ORCHID_TREE_CONFIRMED',selected)
+    if (folder/'Pick-One.png').is_file() or 'ORCHID_IMPORT_DIRTY_PASS' in read('ui.log'):
+        assert 'ORCHID_IMPORT_CANCEL_PASS' in read('ui.log') and 'ORCHID_IMPORT_DIRTY_PASS' in read('ui.log')
+        assert all((folder/(image+'.png')).stat().st_size>10000 for image in ('Pick-One','Pick-Folder'))
+        print('ORCHID_IMPORT_CONTROLS_CONFIRMED',selected)
     if reference:
         assert (reference/'simulator-sha256.txt').read_bytes()==(folder/'simulator-sha256.txt').read_bytes()
         assert (reference/'TrailStats-01.wasm').read_bytes()==(folder/'TrailStats-01.wasm').read_bytes()
