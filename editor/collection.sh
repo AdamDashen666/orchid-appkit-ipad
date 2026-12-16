@@ -22,6 +22,9 @@ done
 xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -Werror=implicit-function-declaration \
     editor/TestCollection.m editor/Collection.m editor/Project.m editor/Workspace.m -framework Foundation -o work/TestCollection
 work/TestCollection
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -Werror=implicit-function-declaration \
+    editor/TestImport.m editor/Import.m editor/Collection.m editor/Project.m editor/Workspace.m -framework Foundation -o work/TestImport
+work/TestImport
 # Test Xcode on an isolated copy so it cannot modify the template included in the app.
 cp -R "$root" work/Compare
 w=work/Compare/Expedition.xcworkspace
