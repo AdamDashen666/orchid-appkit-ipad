@@ -1,0 +1,94 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p work out
+xcodebuild -version | tee out/host.txt
+python3 editor/host.py work/Host.m
+cat editor/OpenPanel.m >> work/Host.m
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -Wl,-headerpad_max_install_names \
+    launch/Files.m editor/Selection.m editor/Import.m -framework Foundation -framework AppKit -o work/MacProbe-mac
+cp work/MacProbe-mac out/Files-mac
+nm -um out/Files-mac > out/mac-imports.txt
+python3 - <<'PY'
+import subprocess
+with open('out/configuration.log','wb') as log:
+    subprocess.run(['work/MacProbe-mac','--mac-panel-check'],timeout=45,stdout=log,stderr=log,check=True)
+PY
+grep -F FILES_MAC_CONFIGURATION_PASS out/configuration.log
+for sdk in iphoneos iphonesimulator; do
+    base=work/$sdk
+    app=$base/Payload/MacProbe.app
+    fw=$app/Frameworks/AppKitShim.framework
+    mkdir -p "$fw"
+    platform=ios
+    target=arm64-apple-ios17.0
+    if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; platform=iossimulator; fi
+    xcrun --sdk "$sdk" clang -target "$target" -fobjc-arc -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim \
+         -framework UIKit -framework QuartzCore -framework CoreGraphics -framework Metal -framework GameController \
+         -framework UniformTypeIdentifiers -framework Foundation work/Host.m -o "$fw/AppKitShim"
+    python3 scripts/layout.py "$app" "$sdk"
+    plutil -replace CFBundleIdentifier -string org.localtest.macprobe.files "$app/Info.plist"
+    plutil -replace CFBundleDisplayName -string 'Studio Files' "$app/Info.plist"
+    plutil -replace CFBundleIdentifier -string org.localtest.macprobe.files.appkitshim "$fw/Info.plist"
+    python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
+    python3 scripts/paths.py "$app/MacProbe"
+    chmod +x "$app/MacProbe"
+    otool -L "$app/MacProbe" > "out/$sdk-load.txt"
+    nm -um "$app/MacProbe" > "out/$sdk-imports.txt"
+    nm -gUj "$fw/AppKitShim" > "out/$sdk-exports.txt"
+    python3 editor/symbols.py "$sdk"
+    codesign -fs - "$fw"
+    codesign -fs - "$app"
+    codesign --verify --deep --strict "$app"
+done
+(cd work/iphoneos && zip -qry ../../out/StudioFiles-resign.ipa Payload)
+python3 scripts/check_ipa.py out/StudioFiles-resign.ipa
+cp work/iphonesimulator/Payload/MacProbe.app/MacProbe out/Files-sim
+python3 - <<'PY'
+import sys,json
+sys.path.insert(0,'host')
+from pathlib import Path
+from install import create
+udid,info=create()
+Path('work/device.txt').write_text(udid)
+Path('out/selected.json').write_text(json.dumps(info,indent=2))
+PY
+id=$(cat work/device.txt)
+trap 'xcrun simctl shutdown "$id" || true; xcrun simctl delete "$id" || true' EXIT
+xcrun simctl bootstatus "$id" -b
+xcrun simctl install "$id" work/iphonesimulator/Payload/MacProbe.app
+sed 's|../editor/EditorUI.swift|../launch/FilesUI.swift|' editor/project.rb > work/Files.rb
+ruby work/Files.rb
+status=0
+xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -destination "platform=iOS Simulator,id=$id" \
+    -derivedDataPath work/Derived -parallel-testing-enabled NO -only-testing:OrchidUITests/FilesUI \
+    -resultBundlePath work/Files.xcresult > out/ui.log 2>&1 || status=$?
+tail -36 out/ui.log
+xcrun xcresulttool export attachments --path work/Files.xcresult --output-path work/attachments || true
+xcrun simctl get_app_container "$id" org.localtest.macprobe.files data > work/container.txt
+python3 - <<'PY'
+import json,shutil,hashlib
+from pathlib import Path
+d=Path('work/attachments')
+if (d/'manifest.json').is_file():
+    for case in json.loads((d/'manifest.json').read_bytes()):
+        for item in case.get('attachments',[]):
+            for key in ['file','folder','select','preserve','result','failure','project','copied','open']:
+                name='Files-'+key
+                if name in item.get('suggestedHumanReadableName',''):
+                    shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')
+p=Path(Path('work/container.txt').read_text().strip())/'Documents'
+udid=Path('work/device.txt').read_text()
+assert p.is_absolute() and udid.lower() in str(p).lower()
+seen={}
+for leaf in ['Examples/Distance.swift','Examples/Field Notes/main.swift','Import-01/Distance.swift','Import-02/main.swift']:
+    file=p/leaf
+    if not file.is_file():continue
+    assert file.read_bytes()==b'print(6 * 7)\n'
+    seen[leaf]=hashlib.sha256(file.read_bytes()).hexdigest()
+Path('out/observed.json').write_text(json.dumps(seen,indent=2))
+print('FILES_OBSERVED',list(seen))
+PY
+test "$status" == 0
+grep -q FILES_COPY_AND_CANCEL_PASS out/ui.log
+python3 -c "import json; assert 'Import-01/Distance.swift' in json.load(open('out/observed.json'))"
+echo STUDIO_FILES_PASS

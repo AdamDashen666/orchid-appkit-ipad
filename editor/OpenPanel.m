@@ -1,0 +1,72 @@
+// UIKit side of the supported, asynchronous single-selection NSOpenPanel API.
+// No hooks, response injection, external file access or persistence here.
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+@interface NSSavePanel : NSObject
+@property(nonatomic,copy) NSURL *directoryURL;
+@property(nonatomic,copy) NSURL *URL;
+@end
+@implementation NSSavePanel
+@end
+@interface NSOpenPanel : NSSavePanel <UIDocumentPickerDelegate,UIAdaptivePresentationControllerDelegate>
+@property(nonatomic) BOOL canChooseFiles,canChooseDirectories,allowsMultipleSelection;
+@property(nonatomic,copy) void (^reply)(NSInteger);
+@property(nonatomic,weak) UIDocumentPickerViewController *picker;
+@end
+static NSOpenPanel *activeOrchidPanel;
+@implementation NSOpenPanel
++ (instancetype)openPanel {
+    NSOpenPanel *panel=[self new];
+    panel.canChooseFiles=YES;
+    return panel;
+}
+- (NSArray<NSURL *> *)URLs {return self.URL?@[self.URL]:@[];}
+- (void)finish:(NSInteger)status url:(NSURL *)url {
+    if (activeOrchidPanel!=self || !self.reply) return;
+    void (^callback)(NSInteger)=self.reply;
+    self.reply=nil;
+    self.URL=url;
+    self.picker.delegate=nil;
+    self.picker.presentationController.delegate=nil;
+    self.picker=nil;
+    activeOrchidPanel=nil;
+    NSLog(@"ORCHID_OPEN_REPLY %ld",(long)status);
+    callback(status);
+}
+- (void)beginWithCompletionHandler:(void (^)(NSInteger))reply {
+    if (!reply) return;
+    if (!NSThread.isMainThread || activeOrchidPanel || self.allowsMultipleSelection ||
+        (!self.canChooseFiles && !self.canChooseDirectories) || !gRootVC.view.window || gRootVC.presentedViewController) {
+        dispatch_async(dispatch_get_main_queue(),^{reply(-1001);});
+        return;
+    }
+    NSMutableArray *types=[NSMutableArray array];
+    if (self.canChooseFiles) [types addObject:UTTypeData];
+    if (self.canChooseDirectories) [types addObject:UTTypeFolder];
+    UIDocumentPickerViewController *picker=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:types asCopy:NO];
+    if (!picker) { dispatch_async(dispatch_get_main_queue(),^{reply(-1001);}); return; }
+    picker.allowsMultipleSelection=NO;
+    if (self.directoryURL.isFileURL) picker.directoryURL=self.directoryURL;
+    self.URL=nil;
+    self.reply=reply;
+    self.picker=picker;
+    activeOrchidPanel=self;
+    picker.delegate=self;
+    picker.presentationController.delegate=self;
+    [gRootVC presentViewController:picker animated:YES completion:^{
+        NSLog(@"ORCHID_OPEN_PRESENTED %d %d",self.canChooseFiles,self.canChooseDirectories);
+    }];
+    if (!picker.presentingViewController && !gRootVC.presentedViewController)
+        dispatch_async(dispatch_get_main_queue(),^{ [self finish:-1001 url:nil]; });
+}
+- (void)documentPicker:(UIDocumentPickerViewController *)picker didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
+    if (self.picker!=picker) return;
+    NSURL *url=urls.count==1 && urls.firstObject.isFileURL?urls.firstObject:nil;
+    [self finish:url?1:-1001 url:url];
+}
+- (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)picker {
+    if (self.picker==picker) [self finish:0 url:nil];
+}
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentation {
+    if (presentation.presentedViewController==self.picker) [self finish:0 url:nil];
+}
+@end
