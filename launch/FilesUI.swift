@@ -31,6 +31,20 @@ final class FilesUI: XCTestCase {
     func findInBrowser(_ prefix:String) -> XCUIElement {
         return app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH[c] %@",prefix)).firstMatch
     }
+    // The centre of a tall Files grid cell overlaps the name and metadata.
+    // Target the icon in that cell. A list row uses the ordinary accessible tap.
+    func selectItem(_ item:XCUIElement) {
+        XCTAssertTrue(item.waitForExistence(timeout:6))
+        XCTAssertTrue(item.isEnabled)
+        XCTAssertTrue(item.isHittable)
+        let rect=item.frame
+        print("FILES_SELECT",item.label,rect)
+        if rect.height > 105 && rect.width > 50 {
+            item.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.26)).tap()
+        } else {
+            item.tap()
+        }
+    }
     func navigateToExample() {
         // On a newly booted device the first chooser may ignore directoryURL.
         for _ in 0..<6 {
@@ -66,10 +80,15 @@ final class FilesUI: XCTestCase {
         let items=app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH %@", "Distance"))
         if !items.firstMatch.waitForExistence(timeout:10) { print("FILES_BROWSER",app.debugDescription);capture("Files-failure") }
         XCTAssertTrue(items.firstMatch.exists)
-        items.firstMatch.tap()
+        selectItem(items.firstMatch)
         sleep(1)
         let open=app.buttons["Open"].firstMatch
-        if open.waitForExistence(timeout:2) && open.isHittable { open.tap() }
+        if open.waitForExistence(timeout:2) && open.isHittable && open.isEnabled { open.tap() }
+        else if app.buttons["Cancel"].firstMatch.exists && items.firstMatch.exists && items.firstMatch.isHittable {
+            capture("Files-pending")
+            print("FILES_PENDING",items.firstMatch.debugDescription)
+            items.firstMatch.doubleTap()
+        }
         state("Copied")
         XCTAssertEqual(selection.label,"Import-01/Distance.swift")
         capture("Files-result")
@@ -81,11 +100,12 @@ final class FilesUI: XCTestCase {
         navigateToExample()
         let dir=findInBrowser("Field Notes")
         XCTAssertTrue(dir.waitForExistence(timeout:12),app.debugDescription)
-        dir.tap()
+        selectItem(dir)
         sleep(1)
         capture("Files-folder-open")
         let confirm=app.buttons.matching(NSPredicate(format:"label == %@ OR label == %@", "Open","Choose")).firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout:8),app.debugDescription)
+        XCTAssertTrue(confirm.isEnabled && confirm.isHittable)
         confirm.tap()
         state("Copied")
         XCTAssertEqual(selection.label,"Import-02/main.swift")
