@@ -13,7 +13,9 @@ enum ServiceTest {
         let environment="mac"
         #endif
         print("SWBUILD_SERVICE_BEGIN",environment)
-        let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic(swiftbuildServiceEntryPoint))
+        let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic { input,output,plugins,completion in
+            swiftbuildServiceEntryPoint(inputFD:input,outputFD:output,pluginsDirectory:plugins,completion:completion)
+        })
         try await service.checkAlive()
         print("SWBUILD_SERVICE_PING",environment)
         let before=try await service.listSessions()

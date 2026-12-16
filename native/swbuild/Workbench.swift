@@ -86,7 +86,9 @@ enum Workbench {
         #else
         let developer=localDeveloper.path
         #endif
-        let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic(swiftbuildServiceEntryPoint))
+        let service=try await SwiftBuild.SWBBuildService(connectionMode:.inProcessStatic { input,output,plugins,completion in
+            swiftbuildServiceEntryPoint(inputFD:input,outputFD:output,pluginsDirectory:plugins,completion:completion)
+        })
         do {
             try await service.checkAlive()
             let before=try await service.listSessions()
@@ -120,13 +122,15 @@ enum Workbench {
 
     private static func evaluate(_ session:SWBBuildServiceSession,base:URL,pif:SWBPropertyListItem,
                          log:@escaping Log) async throws {
+        // The build service creates workspaceContext only after accepting PIF.
+        try await session.sendPIF(pif)
+        log("SWB_PIF_ACCEPTED \(environment)")
         try await session.setUserPreferences(enableDebugActivityLogs:false,enableBuildDebugging:false,
             enableBuildSystemCaching:false,activityTextShorteningLevel:0,usePerConfigurationBuildLocations:true,
             allowsExternalToolExecution:false)
         let env=["HOME":base.path,"TMPDIR":base.path]
         try await session.setUserInfo(SWBUserInfo(userName:"orchid",groupName:"orchid",uid:Int(getuid()),
             gid:Int(getgid()),homeDirectory:base.path,processEnvironment:env,buildSystemEnvironment:env))
-        try await session.sendPIF(pif)
         let info=try await session.workspaceInfo()
         let names=info.targetInfos.sorted{$0.guid < $1.guid}.map{$0.guid+"="+$0.targetName}
         try require(names==["T1=Model","T2=Views","T3=Orchard","T4=Unused"] &&
