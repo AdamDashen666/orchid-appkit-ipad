@@ -25,7 +25,7 @@ PY
 python3 - <<'PY'
 from pathlib import Path
 import re
-base={'_NSFontAttributeName','_NSFontWeightMedium','_NSForegroundColorAttributeName','_NSParagraphStyleAttributeName'}
+base={'_NSFontAttributeName','_NSForegroundColorAttributeName','_NSParagraphStyleAttributeName'}
 base.update('_OBJC_CLASS_$_'+n for n in ('NSTextContainer','NSLayoutManager','NSTextStorage','NSMutableParagraphStyle'))
 used=set(re.findall(r'(\S+) \(from AppKit\)',Path('out/imports.txt').read_text()))
 names=sorted(base & used)

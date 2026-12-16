@@ -3,6 +3,16 @@
 NSString *const NSOutlineViewItemDidExpandNotification=@"NSOutlineViewItemDidExpandNotification";
 NSString *const NSOutlineViewItemDidCollapseNotification=@"NSOutlineViewItemDidCollapseNotification";
 NSString *const NSOutlineViewSelectionDidChangeNotification=@"NSOutlineViewSelectionDidChangeNotification";
+// macOS uses different exported weight names. Read the installed UIKit values
+// instead of assuming the numeric constants are fixed between OS versions.
+CGFloat NSFontWeightRegular,NSFontWeightLight,NSFontWeightMedium,NSFontWeightSemibold,NSFontWeightBold;
+__attribute__((constructor)) static void StudioWeights(void) {
+    NSFontWeightRegular=UIFontWeightRegular;
+    NSFontWeightLight=UIFontWeightLight;
+    NSFontWeightMedium=UIFontWeightMedium;
+    NSFontWeightSemibold=UIFontWeightSemibold;
+    NSFontWeightBold=UIFontWeightBold;
+}
 @implementation StudioColor (TextKit)
 + (UIColor *)systemTealColor {return UIColor.systemTealColor;}
 @end
@@ -23,7 +33,7 @@ NSString *const NSOutlineViewSelectionDidChangeNotification=@"NSOutlineViewSelec
 @end
 @interface NSImageView : NSView
 @property(strong) UIImageView *picture;
-@property(strong) StudioImage *image;
+@property(nonatomic,strong) StudioImage *image;
 @end
 @implementation NSImageView
 - (instancetype)initWithFrame:(CGRect)rect {
