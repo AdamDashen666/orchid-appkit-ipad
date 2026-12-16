@@ -57,6 +57,8 @@ def main():
     from windows_pair import check
     from verify_host import inspect
     from verify_text import verify as text_probe
+    from verify_research import check as research
+    from test_device_report import test as report_tests
     from retest import check as retest
     from engine_inspect import read as read_engine,inspect as engine_abi
     main=root/'Evidence/Simulator/26.2'
@@ -64,6 +66,8 @@ def main():
     for folder in sorted(main.parent.iterdir()):
         if folder.is_dir() and folder!=main:retest(folder,main)
     evidence=root/'Evidence'
+    research(root)
+    report_tests()
     texts=evidence/'RichText'
     first=texts/'Text-macos-15'
     second=texts/'Text-xcode-27'

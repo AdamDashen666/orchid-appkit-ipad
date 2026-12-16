@@ -1,21 +1,46 @@
-# Orchid for iPad · AppKit portability lab
+# Orchid for iPad
 
-Orchid is a small, independent source editor. The macOS executable is built against AppKit. The iPad package keeps the same ARM64 instructions and links to a UIKit-backed compatibility framework. No remote desktop is involved.
+Orchid 是独立的离线源码编辑器及 AppKit 兼容实验。Mac 端使用 AppKit 编译，iPad 端保留主程序的 ARM64 代码段，转换加载命令并接入基于 UIKit 的框架。编辑、Swift/WASI 编译运行和小型原生工程打包均在本地进行，无需远程桌面。
 
-The lab does **not** provide Xcode for iPad. Stock Xcode is used on Apple Silicon Macs as a host compiler and as a comparison target. There is no Apple IDE binary, SDK archive, personal key or provisioning profile in this repository.
+**原版 Apple Xcode 在 iPadOS 的启动未获成功。** 本仓库不包含 Apple IDE、Apple SDK 归档、个人密钥或描述文件。模拟器已验证的操作范围与未验证的真机项目分别记录。
 
-## Experiments
+- [研究报告](REPORT.md) 记录原版 Xcode 安装失败、五版 Mac 对照、加载路径和符号缺口。
+- [试装与使用](ORCHID.md) 说明如何重签、打开工程、运行样例以及在本机诊断。
+- [构建与测试记录](EDITOR-RESULTS.md) 列出验证过的提交、Actions 作业和测试边界。
+- [上游快照](reference/README.md) 来自 [macos-on-ios-public](https://github.com/zorrobyte/macos-on-ios-public/tree/c2562a333d4de4c08da4ceb4a4f1485bddb84e04)，保留 MIT 许可和原说明。上游自带脚本需要开发签名和设备。本实验自己的云端工作流无需个人证书。
 
-- `editor` contains the Mac client, compatibility layer, project reader, local Swift/WASI compiler, language service integration and UI tests.
-- `native` contains the in-process ARM64 compiler adapter, a limited linker interface and small UIKit applications. Exported iPhoneOS apps require separate development signing. Simulator tests install a separate build through the host system.
-- `launch`, `nib` and `cocoa` exercise an original Mac application, document and menu handling, platform-specific Metal shaders and a Swift AppKit client.
-- `scripts` contains package integrity checks, Windows replay tools, and read-only Xcode dependency reports. `host` observes the desktop IDE on disposable runners.
-- `reference` is the upstream [macos-on-ios-public snapshot](https://github.com/zorrobyte/macos-on-ios-public/tree/c2562a333d4de4c08da4ceb4a4f1485bddb84e04). Its MIT license and upstream documentation are included.
+## 从源码构建
 
-## Reproduce
+公开工作流均为手动触发，没有 push 或定时构建。请在自己的副本和空白测试环境中运行，避免连接含个人文稿的设备。使用托管 Apple Silicon macOS 的预装 Xcode。下列命令在有权限的仓库根目录执行。
 
-Choose the **Local editor** workflow on the Actions page and run it manually. The job requires an Apple Silicon macOS runner, Xcode, Metal tools, Ruby xcodeproj, Node and a compatible iPad simulator runtime. It uses fresh test containers. Do not point the test scripts at a device containing personal data. Use **iPad MacProbe** first to test a minimal app. Successful compilation and a simulator run do not establish physical iPad compatibility.
+~~~sh
+gh workflow run build-ipa.yml --ref main
+gh workflow run editor.yml --ref main
+gh run list --limit 8
+~~~
 
-The editor embeds pinned open-source WASI components and a separately built mobile compiler engine. The original sources and notices are identified in `editor/compiler/vendor`, `native/Notices`, `native/stdlib-lock.json`, and `native/engine.py`. Engine binaries are downloaded and verified at build time. The mobile compiler has not been rebuilt independently from LLVM and Swift source. Use trusted source files only. The app does not request private entitlements or execute newly generated native code.
+第一个工作流从最小 MacProbe 开始。Local editor 工作流还会准备 SwiftSyntax、Swift/WASI、SourceKit、开源 Swift 模块、原生编译器、样例工程和 XCTest，最终输出 Editor-evidence。用 `gh run view RUN_ID` 查看各作业和结果，`gh run download RUN_ID -n Editor-evidence -D evidence` 将编辑器包与日志下载到空目录。失败时查看 `gh run view RUN_ID --log-failed`，构件只保留有限时间。
 
-All workflows in this source distribution are manual. No credentials or signing secrets are required.
+| 工作流 | 可复核的范围 |
+|---|---|
+| build-ipa、launch、menu、cocoa | MacProbe，主类和窗口，菜单与文档，Swift AppKit |
+| navigator、rich、bindings | 层级树，TextKit 和 RTF，筛选与 Cocoa 显示绑定 |
+| desktop、loader、host | 预装 Xcode 的映像、已解析加载路径和桌面 IDE 交互 |
+| install、extensions | 新建模拟器，提交未改动的桌面包及自写扩展正反对照 |
+| collection、editor、replay | 多工程输入，编译编辑器，交互测试和重放已生成的模拟器程序 |
+| windows | 在 Windows 交叉构建小型 Swift/C/Objective-C 应用，再用 Mac 校验与测试 |
+| compiler-source | 在 macOS 上从指定源码尝试构建 iPhoneOS 版编译器库，默认仅先构建生成器 |
+
+在 Windows 上准备 Python 3.10+、7-Zip 和带 rust-lld 的 Rust MSVC 工具链。复现记录使用 1.100.1-x86_64-pc-windows-msvc。以下脚本只在工作目录提取按 SHA-256 固定的开源工具，首次下载较大。它负责四个小程序，完整编辑器仍用上面的 Mac 工作流。
+
+~~~powershell
+./native/windows.ps1 -Fetch
+./native/windows.ps1 -Dest work/second-output
+python -B -X utf8 native/windows_pair.py out/windows --original work/second-output --identical
+~~~
+
+## 依赖和边界
+
+- [Swift/WASI 构件](https://github.com/tothambrus11/swift-toolchain-wasm) 由 editor/compiler/assets.py 固定哈希，许可及依赖锁在 editor/compiler/vendor。运行时由 WebKit 在本机处理，输入文件须可信。
+- [Swift.org](https://www.swift.org/) 的开源 6.3.2 模块由 native/stdlib.py 按清单提取。标准原生构建使用 [XTool 移动端移植](https://github.com/hazerbvisor/xtool-ipadOS-port/tree/a75d464e0d5e80d47c9086bc243d527d5e0c2b9c) 的固定版本动态库，见 native/engine.py 和 native/Notices。编译器的独立源码构建走另一套输入，不能把预编译版本称为独立重建。
+- [Apple 官方支持说明](https://developer.apple.com/support/xcode/)、[Xcode 与 SDK 协议](https://www.apple.com/legal/sla/docs/xcode.pdf) 和 [描述文件说明](https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles) 是理解平台、签名与分发范围的参考。Apple 软件留在主机，未移除平台保护或绕过代码签名。
