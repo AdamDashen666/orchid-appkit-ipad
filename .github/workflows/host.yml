@@ -7,6 +7,11 @@ on:
         type: boolean
         required: false
         default: false
+      target:
+        description: Choose a host image to repeat or use all three
+        type: choice
+        options: [all, macos-15, macos-26, xcode-27]
+        default: all
 permissions:
   contents: read
 jobs:
@@ -14,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, xcode-27]
+        runner: ${{ fromJSON((!inputs.target || inputs.target == 'all') && '["macos-15","macos-26","xcode-27"]' || format('["{0}"]', inputs.target)) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 24
     steps:

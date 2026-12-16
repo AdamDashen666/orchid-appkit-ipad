@@ -50,15 +50,18 @@ def main():
     checkpoint=time.monotonic()
     actions=[]
     details['startup']=actions
-    for sec in (4,6,8,10,12,14,16,18,20,22,24,26,28,32,38,44,50,56,64,70):
+    from verify import markers
+    plan=[('xed',('main',2),('xcrun','xed','--project',project,'--line','2',source)),
+          ('distance',('distance',2),('xcrun','xed','--project',project,'--line','2',project.parent/'Support/Distance.swift')),
+          ('source',('main',1),('open','-a',app,source))]
+    requested=None
+    for sec in (4,6,8,10,12,14,16,18,20,22,24,26,28,*range(32,177,3)):
         time.sleep(max(0,checkpoint+sec-time.monotonic()))
-        if sec==32:
-            details['xed']=reply('xcrun','xed','--project',project,'--line','2',source)
-            print('XED',details['xed'],flush=True)
-        if sec==44:
-            details['distance']=reply('xcrun','xed','--project',project,'--line','2',project.parent/'Support/Distance.swift')
-        if sec==56:
-            details['source']=reply('open','-a',app,source)
+        if sec>=32 and plan and requested is None:
+            stage,expected,command=plan[0]
+            details[stage]=reply(*command)
+            print('EDITOR_REQUEST',stage,details[stage],flush=True)
+            requested=time.monotonic()
         state=dict(second=round(time.monotonic()-checkpoint,1),apps=peek(app,project),disk=projects(project))
         details['samples'].append(state)
         print('SAMPLE',state,flush=True)
@@ -77,6 +80,14 @@ def main():
                     actions.append(step)
                     if step['result']==0:time.sleep(1)
         save()
+        if requested is not None and len(state['apps'])==1 and expected in markers(state['apps'][0]):
+            plan.pop(0)
+            print('EDITOR_OBSERVED',stage,expected,flush=True)
+            requested=None
+            if not plan and all(state['disk'][k] for k in ('index','workspace','state')):break
+        if not plan and all(state['disk'][k] for k in ('index','workspace','state')):break
+        if requested is not None and time.monotonic()-requested>58:break
+    if plan:raise RuntimeError('Unconfirmed editor position: '+str(plan[0][:2]))
     if os.environ.get("ORCHID_IDE_BUILD")=="1":
         from build import observe
         details["guiBuild"]=observe()
