@@ -58,9 +58,13 @@ static NSData *readLocal(int root,NSArray<NSString *> *path,NSUInteger limit) {
         return failImport(error,@"请选择工程包上一级目录，保留相对路径");
     NSString *root=documents.URLByResolvingSymlinksInPath.path;
     NSString *source=url.URLByResolvingSymlinksInPath.path;
+    // Apple file URL APIs can represent the temporary volume as either
+    // /var or /private/var. Compare normalized file paths in one namespace.
+    NSString *resolvedRoot=root.stringByResolvingSymlinksInPath;
+    NSString *resolvedSource=source.stringByResolvingSymlinksInPath;
     if (![root isAbsolutePath] || ![source isAbsolutePath] || ![[fm attributesOfItemAtPath:root error:nil].fileType isEqual:NSFileTypeDirectory])
         return failImport(error,@"文稿目录不可用");
-    if ([source isEqual:root] || (directory && pathBelow(root,source))) return failImport(error,@"请勿导入包含本机文稿根目录的文件夹");
+    if ([resolvedSource isEqual:resolvedRoot] || (directory && pathBelow(resolvedRoot,resolvedSource))) return failImport(error,@"请勿导入包含本机文稿根目录的文件夹");
     if (!directory && !leaf(source)) return failImport(error,@"所选文件类型不受支持");
     NSMutableArray *paths=[NSMutableArray array];
     if (directory) {
@@ -70,9 +74,15 @@ static NSData *readLocal(int root,NSArray<NSString *> *path,NSUInteger limit) {
             errorHandler:^BOOL(NSURL *file,NSError *e){readFailure=YES;return NO;}];
         NSUInteger visited=0;
         for (NSURL *file in en) {
-            if (++visited>2500 || !pathBelow(file.path,source) || file.path.length<=source.length+1)
-                return failImport(error,@"目录过大或包含意外路径");
-            NSString *relative=[file.path substringFromIndex:source.length+1];
+            if (++visited>2500) return failImport(error,@"超过 2500 个目录项");
+            NSUInteger level=en.level;
+            NSArray *pieces=file.path.pathComponents;
+            if (!level || level>=pieces.count)
+                return failImport(error,@"文件夹层级异常");
+            NSString *base=[NSString pathWithComponents:[pieces subarrayWithRange:NSMakeRange(0,pieces.count-level)]];
+            if (![base.stringByResolvingSymlinksInPath isEqual:resolvedSource])
+                return failImport(error,@"文件提供方返回了不同的根目录");
+            NSString *relative=[NSString pathWithComponents:[pieces subarrayWithRange:NSMakeRange(pieces.count-level,level)]];
             NSString *last=relative.lastPathComponent;
             NSDictionary *item=[fm attributesOfItemAtPath:file.path error:nil];
             if (!item || [item.fileType isEqual:NSFileTypeSymbolicLink]) return failImport(error,@"导入取消，目录包含链接或不可读文件");

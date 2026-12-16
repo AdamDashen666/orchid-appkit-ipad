@@ -45,6 +45,7 @@ int main(int argc,const char *argv[]) {
         put(src,@"课程/build/Generated.swift",content);
         put(src,@"课程/other.zip",content);
         NSString *b=[OrchidImport copySelection:src toDocuments:dest error:&error];
+        NSLog(@"UNICODE_IMPORT %@ error=%@ code=%ld",b,error.localizedDescription,(long)error.code);
         demand([b isEqual:@"Import-02/课程/main.swift"]);
         demand([[ws open:b] isEqual:@"print(42)\n"]);
         demand(![fm fileExistsAtPath:child(dest,@"Import-02/课程/.git").path]);
@@ -52,6 +53,7 @@ int main(int argc,const char *argv[]) {
         demand(![fm fileExistsAtPath:child(dest,@"Import-02/课程/other.zip").path]);
         NSURL *one=child(src,@"课程/main.swift");
         NSString *c=[OrchidImport copySelection:one toDocuments:dest error:&error];
+        NSLog(@"SINGLE_IMPORT %@ error=%@ code=%ld",c,error.localizedDescription,(long)error.code);
         demand([c isEqual:@"Import-03/main.swift"] && [[ws open:c] isEqual:@"print(42)\n"]);
         demand([ws save:@"print(7)\n"] && [[NSData dataWithContentsOfURL:one] isEqual:content]);
         demand([[ws open:b] isEqual:@"print(42)\n"]);
