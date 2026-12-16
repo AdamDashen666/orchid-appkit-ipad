@@ -25,6 +25,7 @@ assert old in text or new in text
 if old in text:path.write_text(text.replace(old,new,1))
 PY
 bash native/rebuild/xtool/scripts/patch-mobile-compiler-ios-sources.sh
+python3 native/rebuild/darwin_link.py copy "$base"
 mkdir -p "$base/empty-string-processing" "$base/empty-swift-syntax" "$base/package"
 target=arm64-apple-ios16.0
 cc=()
@@ -45,7 +46,7 @@ cmake -S "$src/llvm-project/llvm" -B "$build" -G Ninja \
     -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF -DLLD_BUILD_TOOLS=OFF -DCMAKE_MACOSX_BUNDLE=OFF \
     -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_EXTERNAL_PROJECTS="cmark;swift;xtoolcompiler" \
     -DLLVM_EXTERNAL_CMARK_SOURCE_DIR="$src/cmark" -DLLVM_EXTERNAL_SWIFT_SOURCE_DIR="$src/swift" \
-    -DLLVM_EXTERNAL_XTOOLCOMPILER_SOURCE_DIR="$PWD/native/rebuild/xtool/CompilerEngine" \
+    -DLLVM_EXTERNAL_XTOOLCOMPILER_SOURCE_DIR="$base/apple-engine" \
     -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_HOST_TRIPLE="$target" -DLLVM_DEFAULT_TARGET_TRIPLE="$target" \
     -DLLVM_TABLEGEN="$gen/bin/llvm-tblgen" -DCLANG_TABLEGEN="$gen/bin/clang-tblgen" \
     -DLLVM_BUILD_TOOLS=OFF -DLLVM_BUILD_UTILS=OFF -DLLVM_INCLUDE_TOOLS=ON -DLLVM_INSTALL_TOOLCHAIN_ONLY=ON \
@@ -71,6 +72,7 @@ cmake -S "$src/llvm-project/llvm" -B "$build" -G Ninja \
     -DSWIFT_PATH_TO_SWIFT_SYNTAX_SOURCE="$base/empty-swift-syntax" \
     -DLLVM_PARALLEL_LINK_JOBS=1 "${cc[@]}"
 ninja -C "$build" -n XToolCompilerEngine > "$base/plan.txt"
+python3 native/rebuild/darwin_link.py check "$base"
 tail -8 "$base/plan.txt"
 wc -l "$base/plan.txt"
 df -h .
