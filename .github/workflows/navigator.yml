@@ -1,0 +1,31 @@
+name: AppKit outline and TextKit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  navigator:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the original Mac project browser and repackage it for iPad
+        shell: bash
+        run: |
+          mkdir -p out
+          bash navigator/build.sh 2>&1 | tee out/build.log
+      - name: Compare a missing TextKit import with the complete browser
+        shell: bash
+        run: bash navigator/sim.sh 2>&1 | tee out/simulator.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Navigator-${{ matrix.runner }}
+          path: out/
+          retention-days: 7
