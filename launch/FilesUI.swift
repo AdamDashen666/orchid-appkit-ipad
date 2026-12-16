@@ -40,7 +40,13 @@ final class FilesUI: XCTestCase {
         let rect=item.frame
         print("FILES_SELECT",item.label,rect)
         if rect.height > 105 && rect.width > 50 {
-            item.coordinate(withNormalizedOffset:CGVector(dx:0.50,dy:0.26)).tap()
+            // In the remote Files panel a cell may have a different parent
+            // frame in the accessibility tree. Use the observed screen rect.
+            let appRect=app.frame
+            let point=CGPoint(x:rect.midX,y:rect.minY+rect.height*0.26)
+            guard appRect.contains(point) else { XCTFail("item outside app");return }
+            let anchor=app.coordinate(withNormalizedOffset:.zero)
+            anchor.withOffset(CGVector(dx:point.x-appRect.minX,dy:point.y-appRect.minY)).tap()
         } else {
             item.tap()
         }
@@ -48,12 +54,28 @@ final class FilesUI: XCTestCase {
     func navigateToExample() {
         // On a newly booted device the first chooser may ignore directoryURL.
         var openedLocal=false
-        for _ in 0..<10 {
+        var tried:[String:Int]=[:]
+        func enter(_ cell:XCUIElement,_ key:String) -> Bool {
+            switch tried[key,default:0] {
+            case 0:selectItem(cell)
+            case 1:
+                capture("Files-unchanged-"+key)
+                print("FILES_NAV_UNCHANGED",key,cell.frame)
+                cell.doubleTap()
+            default:return false
+            }
+            tried[key,default:0] += 1
+            return true
+        }
+        for _ in 0..<8 {
             if findInBrowser("Distance").exists || findInBrowser("Field Notes").exists {return}
             let examples=findInBrowser("Examples")
             let folder=findInBrowser("Studio Source")
-            if examples.exists && examples.isHittable {selectItem(examples)}
-            else if folder.exists && folder.isHittable {selectItem(folder)}
+            if examples.exists && examples.isHittable {
+                if !enter(examples,"examples") {break}
+            } else if folder.exists && folder.isHittable {
+                if !enter(folder,"source") {break}
+            }
             else {
                 let location=findInBrowser("On My iPad")
                 if !openedLocal && location.exists && location.isHittable {

@@ -68,6 +68,13 @@ def verify(root,emulate=False):
             equivalent(case/'OrchidNative-resign.ipa',root/'Compatibility/OrchidNative-resign.ipa')
             log=(base/'NativeProof/rebuild-resign.log').read_text(encoding='utf-8')
             require(log.count('LOCAL_RESIGN_FIXTURE_PASS')==4,'missing compiler signing controls')
+        if 'SwiftBuild' in manifest:
+            from verify_swbuild import inspect as inspect_build
+            for case in manifest['SwiftBuild']:
+                folder=base/'SwiftBuild'/case
+                inspect_build(folder)
+                if (folder/'OrchidBuild-resign.ipa').exists():
+                    equivalent(folder/'OrchidBuild-resign.ipa',root/'IPA/OrchidBuild-resign.ipa')
         if 'Picker' in manifest:
             from verify_files import inspect
             cases=sorted(manifest['Picker'])
