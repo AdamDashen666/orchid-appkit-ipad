@@ -70,11 +70,21 @@ def verify(root,emulate=False):
             require(log.count('LOCAL_RESIGN_FIXTURE_PASS')==4,'missing compiler signing controls')
         if 'SwiftBuild' in manifest:
             from verify_swbuild import inspect as inspect_build
+            from test_swbuild import test as verify_mutations
             for case in manifest['SwiftBuild']:
                 folder=base/'SwiftBuild'/case
                 inspect_build(folder)
+                if (folder/'Orchid-build.json').exists():verify_mutations(folder/'Orchid-build.json')
                 if (folder/'OrchidBuild-resign.ipa').exists():
                     equivalent(folder/'OrchidBuild-resign.ipa',root/'IPA/OrchidBuild-resign.ipa')
+        import verify_launchers,verify_packages,verify_order
+        for group,inspector in [('Launchers',verify_launchers.check),('Packages',verify_packages.check),('Order',verify_order.check)]:
+            for name in manifest.get(group,{}):inspector(base/group/name)
+        if 'Import' in manifest:
+            from verify_handoff import inspect as check_transfer
+            editor=base/'Simulator/26.2'
+            for name in manifest['Import']:
+                check_transfer(base/'Import'/name,editor if (editor/'simulator-sha256.txt').is_file() else None,emulate)
         if 'Picker' in manifest:
             from verify_files import inspect
             cases=sorted(manifest['Picker'])

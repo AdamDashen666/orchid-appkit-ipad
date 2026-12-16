@@ -51,9 +51,16 @@ def main():
             host=cli('sw_vers','-productVersion'),device=spec,cases={})
         def save():(OUT/'comparison.json').write_text(json.dumps(data,indent=2,sort_keys=True)+'\n')
         for name,path in commands.items():
-            mac=run(path,timeout=95)
+            # On a freshly provisioned Mac, loading AppKit the first time
+            # can exceed the old timeout. Retain the first status separately.
+            mac=run(path,timeout=180)
+            attempts=[mac.returncode]
+            if mac.returncode==124:
+                print('HOST_CONTROL_TIMEOUT',name,flush=True)
+                mac=run(path,timeout=185)
+                attempts.append(mac.returncode)
             messages=[json.loads(line) for line in mac.stdout.splitlines() if line.startswith('{') and '"target"' in line]
-            item=dict(status=mac.returncode,host=messages,sha256=digest(path))
+            item=dict(status=mac.returncode,attempts=attempts,host=messages,sha256=digest(path))
             data['cases'][name]=item
             save()
             require(mac.returncode==0 and messages and messages[-1]['stage']=='finished','desktop case failed: '+name)

@@ -14,6 +14,7 @@ def validate(data,log=None):
         observation=case['environment']
         observed=observation['control']
         require(case['sha256']==data['launcher']==observation['sha256']==observation['finalSHA256'],'changed image')
+        require(case.get('attempts',[0]) in [[0],[124,0]],'unexpected host retries')
         require(case['status']==0 and not observation['timeout'],'host or time limit')
         stages=['main']
         if key in LAYOUTS[:3]:

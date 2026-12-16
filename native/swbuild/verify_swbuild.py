@@ -17,38 +17,67 @@ def ordered(lines,patterns):
         require(len(next_)==1 and next_[0]>position,'missing, duplicate or reordered marker '+pattern)
         position=next_[0]
 
-def verify_plan(lines,tag):
+def verify_plan(lines,tag,report=False,client=False):
+    if client:
+        # Errors are required on the intentionally broken input only.
+        a,b=lines.index('SWB_CLIENT_BEGIN invalid'),lines.index('SWB_CLIENT_BEGIN recover')
+        require(a<b and 'SWB_CLIENT_ERROR Model bad-input' in lines[a:b],'missing invalid input control')
+        require([line for line in lines if line.startswith('SWB_CLIENT_BEGIN ')]==
+           ['SWB_CLIENT_BEGIN '+s for s in ('description','aggregate','unchanged','changed','invalid','recover')],'unexpected incremental sequence')
+        expected={'description':[],'aggregate':['Model 6 42','Views 42 54','Orchard 54 57'],'unchanged':[],
+                  'changed':['Model 8 56','Views 56 68','Orchard 68 71'],'invalid':[],
+                  'recover':['Model 11 77','Views 77 89','Orchard 89 92']}
+        for name,tasks in expected.items():
+            start=lines.index('SWB_CLIENT_BEGIN '+name)
+            end=next((i for i in range(start+1,len(lines)) if lines[i].startswith('SWB_CLIENT_BEGIN ')),len(lines))
+            events=lines[start:end]
+            actual=[line.split(' ',1)[1] for line in events if line.startswith('SWB_CLIENT_TASK ')]
+            require(actual==tasks,'incorrect incremental work '+name+' '+repr(actual))
+            result='failed' if name=='invalid' else 'succeeded'
+            ordered(events,[rf'SWB_OP {tag} {name} {result} events=[1-9][0-9]* tasks=[0-9]+'])
+        ordered(lines,['SWB_CLIENT_RESULT aggregate 57','SWB_CLIENT_RESULT unchanged 57','SWB_CLIENT_RESULT changed 71',
+                  'SWB_EXPECTED_REJECTION bad-input','SWB_CLIENT_RESULT recover 92'])
+        lines=lines[:a]+[line for line in lines[a:b] if not line.startswith('SWB_BUILD_DIAGNOSTIC error')]+lines[b:]
     require(not any(re.match(r'SWB_(FAILURE|(?:SESSION|BUILD)_DIAGNOSTIC error)',x) for x in lines),'reported build failed')
     patterns=[f'SWB_PIF_READY {tag} 12 1 4',f'SWB_LIVE {tag} 0',f'SWB_SESSION_OPEN {tag} 1']
     if tag!='mac':patterns.append(rf'SWB_TOOLCHAIN {tag} org\.localtest\.orchid\.aggregate metadata-only')
     patterns.extend([f'SWB_PIF_ACCEPTED {tag}',f'SWB_WORKSPACE {tag} T1=Model,T2=Views,T3=Orchard,T4=Unused',
                      f'SWB_CLOSURE {tag} T[123],T[123],T[123]',f'SWB_SETTING {tag} TARGET_NAME=Orchard',
-                     f'SWB_DESCRIPTION {tag} description [^ ]+',f'SWB_OP {tag} description succeeded events=[1-9][0-9]* tasks=[0-9]+',
-                     f'SWB_OP {tag} aggregate succeeded events=[1-9][0-9]* tasks=[0-9]+',
-                     f'SWB_SESSION_CLOSED {tag} 0',f'SWB_PLAN_PASS {tag} in-process'])
+                     ])
+    if tag!='mac':patterns.append(rf'SWB_REGISTRY {tag} orchid orchid1\.0')
+    for mode in ['description','aggregate']:
+        patterns.extend([rf'SWB_DESCRIPTION {tag} {mode} [a-f0-9]{{32}}',f'SWB_COMPLETED {mode} ok',
+                         rf'SWB_OP {tag} {mode} succeeded events=[1-9][0-9]* tasks=[1-9][0-9]*'])
+    if tag!='mac' and not report:patterns.append(rf'SWB_CACHE {tag} Cache/ModuleCache\.noindex/Session\.modulevalidation')
+    patterns.extend([f'SWB_SESSION_CLOSED {tag} 0',f'SWB_PLAN_PASS {tag} in-process'])
+    if report:require(len(lines)==len(patterns),'unexpected number of report events')
     ordered(lines,patterns)
     row,=[line for line in lines if line.startswith('SWB_CLOSURE ')]
     require(sorted(row.split()[-1].split(','))==['T1','T2','T3'],'missing or extraneous dependencies')
 
 def verify_report(file,sim=False):
     require(file.stat().st_size<=65536,'report too large')
-    data=json.loads(file.read_bytes())
+    def unique(pairs):
+        require(len(pairs)==len(dict(pairs)),'repeated JSON field')
+        return dict(pairs)
+    data=json.loads(file.read_bytes(),object_pairs_hook=unique)
+    require(isinstance(data,dict),'invalid report')
     require(set(data)=={'schema','environment','system','platform','recorded','passed','attempt'},'unknown report format')
     tag='sim' if sim else 'device'
     require(type(data['schema'])==int and data['schema']==1 and data['environment']==tag and
             type(data['platform'])==int and data['platform']==(7 if sim else 2),'report platform mismatch')
     require(type(data['attempt'])==int and data['attempt']>0 and (not sim or data['attempt']==2) and data['passed'] is True,'session failed or incomplete')
-    require(re.fullmatch(r'\d{2}\.\d+(\.\d+)?',data['system']) and int(data['system'].split('.')[0])>=18,'invalid OS')
+    require(isinstance(data['system'],str) and re.fullmatch(r'\d{2}\.\d+(\.\d+)?',data['system']) and int(data['system'].split('.')[0])>=18,'invalid OS')
     rows=data['recorded']
     require(isinstance(rows,list) and all(type(r)==str and '/' not in r and '\n' not in r and len(r)<256 for r in rows),'invalid events')
-    verify_plan(rows,tag)
+    verify_plan(rows,tag,report=True)
     print('ORCHID_BUILD_REPORT_PASS',tag,data['system'],data['attempt'],'self-report only')
     return data
 
 def inspect(folder):
     def read(name):return (folder/name).read_text(encoding='utf-8',errors='replace')
     def load(name):return json.loads(read(name))
-    require(re.fullmatch(r'SWBuild-(?:(?:plan-)?(?:sim|mac|device)|app(?:-sim|-device)?)-(?:macos-26|xcode-27)',folder.name),'unexpected scope directory')
+    require(re.fullmatch(r'SWBuild-(?:(?:plan-|client-)?(?:sim|mac|device)|app(?:-sim|-device)?)-(?:macos-26|xcode-27)',folder.name),'unexpected scope directory')
     mode=folder.name[len('SWBuild-'):].rsplit('-',2)[0]
     tags=['sim','device'] if mode=='app' else [mode.split('-')[-1]]
     env=read('host.txt')
@@ -60,7 +89,7 @@ def inspect(folder):
     result=load('result.json')
     app=mode.startswith('app')
     for tag in tags:
-        products=['OrchidBuild'] if app else ['PlanTest'] if mode.startswith('plan-') else ['ProjectTest','ServiceTest']
+        products=['OrchidBuild'] if app else ['PlanTest'] if mode.startswith(('plan-','client-')) else ['ProjectTest','ServiceTest']
         if tag=='sim':
             selected=load('selected.json')
             require('iPad Pro' in selected['device'] and '(M4)' in selected['device'],'unexpected simulator')
@@ -87,7 +116,7 @@ def inspect(folder):
                 if product=='ProjectTest':ordered(run,[rf'SWBUILD_MODEL_PASS {tag} 12 Orchard 1 2 Score\.swift,Window\.m duplicate-rejected'])
                 elif product=='ServiceTest':ordered(run,[f'SWBUILD_SERVICE_BEGIN {tag}',f'SWBUILD_SERVICE_PING {tag}',
                         f'SWBUILD_SERVICE_STATISTICS {tag} [1-9][0-9]*',f'SWBUILD_SERVICE_PASS {tag} in-process 0'])
-                else:verify_plan(run,tag)
+                else:verify_plan(run,tag,client=mode.startswith('client-'))
             else:
                 record=load(tag+'-bundle.json')
                 require(record['arch']=='arm64' and record['tag']==tag and len(record['specs'])==132 and
@@ -97,6 +126,11 @@ def inspect(folder):
                     ui=read('ui.log').splitlines()
                     ordered(ui,['SWB_VIEW_PASS 1','SWB_VIEW_PASS 2',r'\*\* TEST SUCCEEDED \*\*'])
                     report=verify_report(folder/'Orchid-build.json',True)
+                    live=[line.split('ORCHID_SWB ',1)[1] for line in read('events.log').splitlines() if 'ORCHID_SWB ' in line]
+                    pivots=[i for i,line in enumerate(live) if line.startswith('SWB_PIF_READY ')]
+                    require(len(pivots)==2,'expected two independent sessions')
+                    for start,stop in zip(pivots,pivots[1:]+[len(live)]):
+                        verify_plan(live[start:stop],'sim')
                     require((report['system']+'.').startswith(selected['platform']+'.'),'simulator runtime differs')
                     for i in ['1','2']:
                         img=(folder/('BuildRun-'+i+'.png')).read_bytes()
