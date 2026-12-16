@@ -62,12 +62,35 @@ final class FilesUI: XCTestCase {
                 capture("Files-unchanged-"+key)
                 print("FILES_NAV_UNCHANGED",key,cell.frame)
                 cell.doubleTap()
+            case 2:
+                // A fresh iPadOS 27 picker can keep the icon grid after
+                // tapping the app container. Try its accessible list mode.
+                let mode=app.buttons["DOC.itemCollectionMenuButton.Icons"].firstMatch
+                guard mode.exists && mode.isHittable else {return false}
+                mode.tap()
+                let list=app.buttons["List"].firstMatch
+                if !list.waitForExistence(timeout:6) || !list.isHittable {
+                    capture("Files-modes")
+                    print("FILES_MODES",app.debugDescription)
+                    return false
+                }
+                list.tap()
+                sleep(2)
+                capture("Files-list")
+                print("FILES_LIST_VIEW",key)
+            case 3:
+                guard cell.exists && cell.isHittable && cell.frame.height < 105 else {return false}
+                selectItem(cell)
+            case 4:
+                capture("Files-row-"+key)
+                guard cell.exists && cell.isHittable && cell.frame.height < 105 else {return false}
+                cell.press(forDuration:0.14)
             default:return false
             }
             tried[key,default:0] += 1
             return true
         }
-        for _ in 0..<8 {
+        for _ in 0..<14 {
             if findInBrowser("Distance").exists || findInBrowser("Field Notes").exists {return}
             let examples=findInBrowser("Examples")
             let folder=findInBrowser("Studio Source")
