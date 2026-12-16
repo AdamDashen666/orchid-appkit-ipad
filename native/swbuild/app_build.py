@@ -26,7 +26,9 @@ def notices(rev,swift,sample):
             blobs.extend([f.relative_to(folder).as_posix(),f.read_text(encoding='utf8')])
     return '\n\n'.join(blobs)+'\n'
 
-def package(binary,tag,out,work,license_text):
+def package(binary,tag,out,work,license_text,forge=False):
+    exe='OrchidForge' if forge else 'OrchidBuild'
+    bid='org.localtest.'+exe.lower()
     device=tag=='device'
     base=work/('kit-'+tag)
     app=base/'Payload'/(exe+'.app')
@@ -39,8 +41,11 @@ def package(binary,tag,out,work,license_text):
     specs=list(app.rglob('*.xcspec'))
     require(len(specs)==132,'unexpected open-source specs inventory '+str(len(specs)))
     (app/'Notices.txt').write_text(license_text,encoding='utf8')
-    scenes={'UIWindowSceneSessionRoleApplication':[dict(UISceneConfigurationName='Orchid',UISceneDelegateClassName='OrchidBuildScene')]}
-    info=dict(CFBundleIdentifier=bid,CFBundleName=exe,CFBundleDisplayName='Orchid Build',
+    if forge:
+        from forge_build import add_engine
+        add_engine(app,tag,out)
+    scenes={'UIWindowSceneSessionRoleApplication':[dict(UISceneConfigurationName='Orchid',UISceneDelegateClassName=exe+'Scene')]}
+    info=dict(CFBundleIdentifier=bid,CFBundleName=exe,CFBundleDisplayName='Orchid Forge' if forge else 'Orchid Build',
         CFBundleExecutable=exe,CFBundleVersion='1',CFBundleShortVersionString='0.1.0',MinimumOSVersion='18.0',
         CFBundleSupportedPlatforms=['iPhoneOS' if device else 'iPhoneSimulator'],
         LSRequiresIPhoneOS=True,UIDeviceFamily=[2],CFBundlePackageType='APPL',UIFileSharingEnabled=True,
@@ -57,7 +62,7 @@ def package(binary,tag,out,work,license_text):
     metadata={'arch':arch,'tag':tag,'specs':{f.relative_to(app).as_posix():digest(f) for f in sorted(specs)},
               'binary':digest(app/exe),'resources':digest(app/'Notices.txt')}
     if device:
-        path=out/'OrchidBuild-resign.ipa'
+        path=out/(exe+'-resign.ipa')
         require(not path.exists(),'IPA already exists')
         subprocess.run(['zip','-qry',path,'Payload'],cwd=base,check=True)
         metadata.update(ipa=digest(path),size=path.stat().st_size)

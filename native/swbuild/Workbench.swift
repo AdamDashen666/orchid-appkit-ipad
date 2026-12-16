@@ -36,6 +36,8 @@ private struct LabTools: SWBPlanningOperationDelegate {
         #endif
         #if ORCHID_CLIENT
         return try ClientPhases.handle(commandLine,env:environment,base:base,log:log)
+        #elseif ORCHID_FORGE
+        return try await Forge.handle(commandLine,env:environment,base:base,log:log)
         #else
         throw WorkbenchError.externalTool
         #endif
@@ -69,6 +71,8 @@ enum Workbench {
         release.addDependency(on:views.id,platformFilters:[])
         #if ORCHID_CLIENT
         for target in [models,views,release] {try ClientPhases.attach(target,base:base)}
+        #elseif ORCHID_FORGE
+        for target in [models,views,release] {try Forge.attach(target,base:base)}
         #endif
         let token=UUID().uuidString
         var settings=PIF.BuildSettings()
@@ -93,7 +97,7 @@ enum Workbench {
     }
 
     typealias Log = @Sendable (String) -> Void
-    static func run(log:@escaping Log) async throws {
+    static func run(source:String?=nil,log:@escaping Log) async throws {
         let fm=FileManager.default
         let base=fm.temporaryDirectory.appendingPathComponent("Orchid-"+UUID().uuidString,isDirectory:true)
         let resources=Bundle.main.resourceURL ?? Bundle.main.bundleURL
@@ -103,13 +107,16 @@ enum Workbench {
             try fm.createDirectory(at:dir,withIntermediateDirectories:true)
         }
         defer {try? fm.removeItem(at:base)}
+        #if ORCHID_FORGE
+        try Forge.setup(base,source:source,log:log)
+        #endif
         let pif=try makePIF(base)
         log("SWB_PIF_READY \(environment) \(pifEncodingSchemaVersion) 1 4")
         #if os(macOS)
         let developer=ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? localDeveloper.path
         #else
         let developer=localDeveloper.path
-        // The test graph contains only aggregate targets and no compiler rule.
+        // PIF uses aggregate targets. Any app-owned work uses fixed client phases.
         // Register its own metadata with the documented "default" alias. Do
         // not name this toolchain XcodeDefault or claim an SDK is present.
         let descriptor=localDeveloper.appendingPathComponent("Toolchains/Orchid.xctoolchain",isDirectory:true)
@@ -171,6 +178,9 @@ enum Workbench {
             throw error
         }
         await service.close()
+        #if ORCHID_FORGE
+        try Forge.publish(base,log:log)
+        #endif
         log("SWB_PLAN_PASS \(environment) in-process")
     }
 
@@ -179,7 +189,7 @@ enum Workbench {
         // The build service creates workspaceContext only after accepting PIF.
         try await session.sendPIF(pif)
         log("SWB_PIF_ACCEPTED \(environment)")
-        #if ORCHID_CLIENT
+        #if ORCHID_CLIENT || ORCHID_FORGE
         // This option asks Swift Build to consult the delegate. The delegate
         // never returns .deferred on iOS. All unknown requests are rejected.
         let client=true

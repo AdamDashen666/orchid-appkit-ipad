@@ -44,6 +44,9 @@ def prepare():
     for n,d in [('ProjectTest','Model'),('ServiceTest','Service'),('PlanTest','Plan'),('OrchidBuild','App')]:
         (sample/d).mkdir()
         shutil.copyfile(source/(n+'.swift'),sample/d/(n+'.swift'))
+    if os.getenv('ORCHID_SWB_SCOPE','').startswith('forge'):
+        from forge_build import configure
+        configure(source,sample)
     for d in ['Plan','App']:
         for item in ['Workbench.swift','ClientPhases.swift']:
             shutil.copyfile(source/item,sample/d/item)
@@ -67,7 +70,9 @@ def build(tag,product):
         flags.extend(['-Xlinker','-syslibroot','-Xlinker',sdkroot])
     if os.getenv('ORCHID_SWB_SCOPE','').startswith('client-'):
         flags.extend(['-Xswiftc','-DORCHID_CLIENT'])
-    if product=='OrchidBuild':
+    if product=='OrchidForge':
+        flags.extend(['-Xswiftc','-DORCHID_FORGE'])
+    if product in ('OrchidBuild','OrchidForge'):
         flags.extend(['-Xlinker','-rpath','-Xlinker','@executable_path/Frameworks'])
     step=tag+'-'+product
     status=call(step,flags+['--product',product],1700)
@@ -88,6 +93,10 @@ def main():
     for directory in [out,work]:directory.mkdir(exist_ok=True)
     prepare()
     mode=os.getenv('ORCHID_SWB_SCOPE','sim')
+    if mode in ('forge','forge-sim','forge-device'):
+        from forge_build import pack
+        pack(mode,build,rev,source,swift,sample,out,work)
+        return
     if mode in ('app','app-sim','app-device'):
         from app_build import pack
         pack(mode,build,rev,source,swift,sample,out,work)

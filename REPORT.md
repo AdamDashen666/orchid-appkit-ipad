@@ -64,9 +64,78 @@
 
 追加 [49720375678](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720375678) 和 [49721287620](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49721287620)。每台主机用当前默认 SDK 测同机所有样本。上表只计算各自 IDEKit，不包含弱引用和单独主程序。表内两种目标的数量相同。对照程序把每台主机上两个入口映像的名称去重，故与表内单行数量不同。27.2 模拟器的地址来自 76 个 AppKitShim 名称和 24 个 UIFoundation 名称。
 
-[完整启动器名称对照 49719825043](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49719825043) 中，Xcode 26.6 主程序共 32 个直接引用。SDK 链接通过 29 个，加入兼容层后 32 个全部能取到地址。单独链接 IDEApplication 仍失败，运行时能查到 NSApplication，查不到 IDEApplication。入口映像的符号清单不包含这项通过元数据寻找的主类。
+## 交给模拟器命令环境后，原版 Xcode 实际运行在哪里
 
-[49720970663](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720970663) 在 Mac 的 simctl spawn 子命令环境中对原版 Xcode 26.6 主程序单独发出执行请求。约 4 秒时观察到同路径进程，但没有 Mac 可见窗口，约 5.71 秒后命令退出 134，报告 Abort trap 信号 6。截图仍是模拟器桌面。没有得到足以判断具体中止原因的崩溃报告。两个自行编译的命令行对照均带模拟器环境变量，但 Mac 目标读到 macOS 26.7.3，模拟器目标读到 26.5。故不能把此调用、环境变量或 PID 当作原版 Xcode 在 iPadOS 加载的证据。
+[49722561301](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49722561301) 逐版在托管 Mac 上执行预装 Xcode 的原始入口，使用系统自带的 simctl spawn。这里与安装完整应用是独立的两项试验。安装失败的版本没有因此注册为 iPad App。每次都核对主程序调用前后的文件摘要，并与安装实验里同一版本的样本比对。
+
+- 同一份 Foundation 程序分别编译成 Mac 和 iOS Simulator 目标。两者都能看到模拟器环境变量。只有移动目标报告对应的 iOS 版本及模拟器运行时中的 Foundation。桌面目标报告宿主系统，并使用桌面框架。
+- Xcode 16.4、26.3、26.6、27.1 和 27.2 均观察到原路径匹配的进程和 Xcode、IDEKit、DVTFoundation 映像。五个进程均以 134 结束，信号 6。未观察到启动完成或可见桌面窗口。宿主日志有断言，模拟器里对应 PID 的日志事件均为 0。首轮四版取得匹配 PID 的崩溃报告，16.4 当时缺失。后续窗口对照补齐五版。
+- [窗口对照 49726649761](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49726649761) 的 macos-15、macos-26 作业及 [补测 49730380158](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49730380158) 中，自写 Mac AppKit 程序在同一命令环境可显示宿主窗口并正常退出。五份桌面 Xcode 的崩溃栈均可与进程号对应，记录了宿主 AppKit、NSApplicationMain、sharedApplication、NSMenu 及 abort。未获得足以确定具体 XPC 服务或断言原因的错误详情。xcode-27 第一次窗口对照超时，保留在失败记录中。
+- `host/verify_entry.py` 校验样本哈希、两类对照、进程采样、日志、截屏及已找到的报告。即使看到进程号、桌面窗口或框架映像，也不能据此认定原版 IDE 已在 iPadOS 中运行。
+
+## 原版启动文件的只读预检
+
+[49725882938](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49725882938)、[49723499776](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49723499776) 和 [49725890246](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49725890246) 对五版原始程序各取 7 个文件，涵盖 Xcode、IDEKit、IDEFoundation、DVTKit、DVTFoundation 以及两个 DVTSystemPrerequisites 库。两个用不同 SDK 编译的进程各自调用 dlopen_preflight，同步核对文件可读性、预检前后映像状态以及文件摘要。没有执行原始库的初始化函数。
+
+| 目标 | 可读样本 | Mac 预检通过 | 模拟器预检通过 | 同一工具对自写跨平台对照库的回应 |
+|---|---:|---:|---:|---|
+| 16.4、26.3，模拟器 26.2 | 14 | 14 | 0 | 不通过 |
+| 26.6，模拟器 26.5 | 7 | 7 | 0 | 不通过 |
+| 27.1、27.2，模拟器 27.2 | 14 | 14 | 10 | 通过 |
+
+所有环境都拒绝不存在的对照文件。27.2 的预检对照不能区分两个不同平台的 ARM64 测试库，不能由 10 次肯定答复推断完整加载或启动。未通过的四项只有 arm64e 切片，错误字符串中出现路径不存在，但文件读取实际成功。架构、路径与系统策略需分别看待。
+
+## 主程序导入名称全部可解时还有什么障碍
+
+[49722568057](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49722568057)、[49719825043](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49719825043)、[49722574431](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49722574431) 逐项查询完整的主程序强导入名称。分别让设备及模拟器链接器生成自己的地址表，以模拟器进程确认真实提供方。未调用或转发这些名称指向的桌面实现。
+
+| Xcode | 主程序强导入名称 | 原始 SDK 可解 | 加兼容层后 | IDEKit 强 AppKit 引用仍缺 |
+|---|---:|---:|---:|---:|
+| 16.4 | 39 | 35 | 38 | 231 |
+| 26.3 | 32 | 29 | 32 | 228 |
+| 26.6 | 32 | 29 | 32 | 228 |
+| 27.1 | 32 | 29 | 32 | 232 |
+| 27.2 | 36 | 33 | 36 | 229 |
+
+16.4 还缺 SMAppService。另四版的主程序直接引用在自写链接实验中全部找到同名地址，仍找不到主类 IDEApplication。该主类由 IDEKit 提供，启动器还要读取归档、派发消息、创建文档并连接构建、索引和调试服务。即使每个导入名称有地址，也要分别验证实现、ABI、签名、权限和行为。
+
+## 运行时读取自写 Mac 菜单
+
+[49725868025](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49725868025)、[49722838090](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49722838090)、[49725875659](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49725875659) 使用自写的 AppKit 主程序、StudioKit 和 MainMenu.nib。每一套均在 Mac、iOS Simulator 和 iPhoneOS 产品内对照两段机器码。移动产品直接包含编译出的 NIBArchive，运行时只读取这份资源的白名单连接，没有预先转换的菜单 plist。缺弹窗、主类错误和菜单动作损坏均产生相应失败。三套模拟器实际点击取消、打开、再取消，验证最后正文保留。解析器不具备完整 AppKit 的对象解档能力。
+
+## 自写 AppKit 入口如何复现中止
+
+[49739951932](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49739951932) 和 [49737793699](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49737793699) 使用完全相同的自写桌面主程序，分别在主机、模拟器命令环境中观察六种布局。两套主机上普通执行都成功。命令环境中的独立可执行文件能显示宿主窗口，最小包、有菜单的包均进入 main，但未等到 sharedApplication 返回。另三组在调用 NSApplicationMain 后退出 134，最后一组在此之前确实加载了自写框架。没有匹配这组自写程序 PID 的崩溃报告，不能断定它们和原版 Xcode 因同一原因退出。
+
+[49739943443](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49739943443) 在 26.5 模拟器的命令环境中追加了十二组条件。主机全部成功，命令环境仅独立可执行文件成功。即使保留相同的可执行文件字节，使用无 Info.plist 的 Contents/MacOS 目录也在 main 后退出 134。有无 .app 后缀、标识符、主类、临时整包签名、平铺结构的结果详见 host/verify_packages.py。独立文件最先运行，需单独排查顺序的影响。该测试没有安装任何桌面 App 到 iPadOS。
+
+## 五版启动依赖逐一预检
+
+从 Xcode 主程序和 IDEKit 两处开始，递归跟踪强依赖。以版本和包内路径为一项，五份样本共有 377 项。对每个未匹配系统路径分别检查原路径和去掉框架版本目录的路径，另得 396 项。工作流 [49726911504](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49726911504) 取 macos-15、macos-26 两个成功作业，xcode-27 首次对照不符合原预期，查明预检语义后用 [49728827197](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49728827197) 补齐。每项保留路径类别、目标平台、输入摘要和预检前后映像状态。
+
+| Xcode | 包内项 | Mac 通过 | 模拟器通过 | 未匹配系统路径数 | 原路径通过 | 去版本后通过 |
+|---|---:|---:|---:|---:|---:|---:|
+| 16.4 | 73 | 73 | 0 | 39 | 1 | 15 |
+| 26.3 | 72 | 72 | 0 | 39 | 1 | 17 |
+| 26.6 | 76 | 76 | 0 | 40 | 1 | 16 |
+| 27.1 | 78 | 78 | 76 | 40 | 1 | 17 |
+| 27.2 | 78 | 78 | 76 | 40 | 1 | 17 |
+
+前三版中，模拟器有 217 项报平台不匹配、4 项报架构问题。后两版的 152 次肯定答复必须结合下面的真实加载对照理解。26.3 起的四份样本中，DVTSystemPrerequisites 和 DVTSystemPrerequisitesUI 仅有 arm64e 样本，不能与普通 arm64 一并处理。
+
+35 个共同未匹配路径中有 34 个原路径在所有模拟器环境都预检失败。移除框架的 Versions 子路径后仍有 20 个全部失败，其中包括 AppKit、Cocoa、ApplicationServices、QuickLookUI、ViewBridge、PackageKit 和 libdtrace。修改路径没有提供缺失的 API、类、实现或后台服务。离线复核见 Evidence/Preflight/observations-graph.csv，kind 为 flat 时 path 列保留原路径供对照。
+
+## 预检的肯定答复能否预测执行
+
+[49733367782](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49733367782)、[49730899792](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49730899792) 和 [49732455027](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49732455027) 只加载自写库。使用 C、Foundation、AppKit 或 UIKit 分别生成桌面和模拟器版本，另设缺文件对照。每个测试独立进程运行，执行的函数要由 dladdr 指向预定的文件，读取平台编号，并把 41 计算成 42。
+
+| 模拟器系统 | Mac 和模拟器合计试验 | 原生目标执行返回 42 | 错平台实际拒绝 | 其中预检通过 | 缺文件拒绝 |
+|---|---:|---:|---:|---:|---:|
+| 26.2 | 14 | 6 | 6 | 0 | 2 |
+| 26.5 | 14 | 6 | 6 | 0 | 2 |
+| 27.2 | 14 | 6 | 6 | 6 | 2 |
+
+在最后一组，预检通过的六份跨平台自写库，dlopen 均以平台错误拒绝。每份分别记录，见 Evidence/Own/results.csv。我们没有在这个实验中实际加载 Apple 私有框架，也无法用自写库的拒绝原因替代 Apple 框架未来的报错。
 
 ## 五版对照
 

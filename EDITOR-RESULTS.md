@@ -2,6 +2,36 @@
 
 以下运行编号均来自 [公开的 GitHub Actions](https://github.com/AdamDashen666/orchid-appkit-ipad/actions)。构件会过期，实验用的日志、截图和离线检查工具随本机交付目录保留。每轮作业需按平台单看结果，不能只根据作业总状态下结论。
 
+## Orchid 0.14.3，build 23
+
+[49732446086](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49732446086) 的三个作业均成功。设备包对应提交 `e9471ff1b3d1a05f276b59fe5edf3f78a03d5682`，共 163,625,269 字节，重签前 SHA-256 为 `02e728607f5511a02144a32cc04d37fefb573580564a8cbde797731c9260e391`。Mac 与设备主程序的代码段相同，9,792,392 字节，摘要为 `040839147184567e83eaec68d3793ab9ca90ccbf571ec068aef02e48f24fd936`。
+
+| 本轮环境 | 实际通过的项目 |
+|---|---|
+| 托管 Apple Silicon Mac | 从同一 AppKit 客户端生成 Mac、iPhoneOS、iOS Simulator 产品，启动 Mac 版本，与桌面 Xcode 构建样例对照 |
+| M4 11 英寸模拟器 26.2 | 编辑、源码错误和恢复、补全与跳转、Swift Testing、文件树、工作区、系统面板取消、离线工具链、原生打包与独立应用交互 |
+| M4 13 英寸模拟器 18.5、27.2 | 重放同一归档，核对 5 个二进制文件哈希，复测交互。WASM 文件一致，4 个导出设备程序的代码段与 26.2 一致 |
+| Windows | 重放平台、库路径与 LC_RPATH 变换，复核 177 个 IPA 成员、90 个 ARM64 纯算术用例、4 个编译器入口和 7 次合成重签 |
+| NB 助手及物理 M4 | 未取得重签输出，未验证安装、启动、内存、导出、离线运行或子应用 |
+
+### 从另一应用导入并运行
+
+[49739161886](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49739161886) 复用 build 23 的同一模拟器程序，在 M4 11 英寸 26.5 中从另一个应用选择 DailyMeasure.swift，首次运行输出 42。把副本改成 `print(7 * 8)`，保存运行输出 56。再次通过系统面板导入 Field Notes 文件夹中的 Orchard.xcodeproj，识别 Score.swift 和 Window.m，排除 Excluded.swift。导出的模拟器程序由托管机经系统安装，启动和两次点击得到 45 → 52 → 45。原目录六个文件哈希全部保持不变，本地副本保留五个，未复制共享方案。重开单文件仍是修改后的内容。
+
+Windows 比对首次导出、源工程变化后的导出和跨应用导出的代码段。后两者相同，均不同于原始版本。额外运行三个产品共 27 个 ARM64 纯函数用例。Windows 没有执行 UIKit。在 27.2 的独立选择器试验中，能够取消，进入另一应用的目录曾失败。不能从取消测试推断该系统完整导入成功。
+
+## 源码重建后的原生引擎
+
+[49720148581](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49720148581) 重新编译了开源 Swift、Clang 和 LLD 共用的动态库，解压后 SHA-256 为 `6deaefc900086c17b16f359518ca579a9a19f6a02a9516b863606e5e01c9ef39`。代码段 64,519,656 字节，SHA-256 为 `dcb19d33b64a6b0cb0fedf130a47e2a44b554923b2317bd0001d6864b28cefdd`。Windows 和托管 Mac 分别检查过四个引擎入口。引擎涉及的其他依赖仍以源码目录中的锁文件和许可说明为准。
+
+[49724510787](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49724510787) 首先向同一个进程内的 LLD 提交不匹配的目标平台，观察到返回 1 且没有生成目标。随后正确的设备和模拟器目标都返回 0。由模拟器上的 Orchid Native 生成 Orchard 和 Pulse。托管机使用系统工具安装并实际启动导出的模拟器版本，各自显示 42 公里、3 杯，另用原版 Xcode 构建同源程序对照。Windows 再核对 36 个 ARM64 纯算术用例及四次临时测试签名。以上未在 iPad 上直接启动未签名的输出。
+
+## 选择器和重签诊断
+
+- 跨应用导入独立测试在 [26.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49734074257) 和 [26.5](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49730373138) 通过。测试源由另一个应用自行创建，受测应用经系统面板和文件协调器分别导入单文件与文件夹。验证两次复制的哈希和三次取消，确认取消不改变已选内容。三个平台的主程序代码段分别与各自的原桌面程序对照。单文件走系统复制，文件夹在安全作用域内协调读取。
+- [26.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49730886225)、[26.5](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49728261056)、[27.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49734517398) 各自构建了独立 Orchid Check。每套均在一对可独立安装的模拟器应用上测试三次点击。正例实际加载并调用两个框架，负例明确诊断缺失第二个文件。首轮 JSON 里布尔值被写成整数，已改用 BOOL。27.2 的一次安装命令超时，改用容器和安装后内容摘要复核。没有把中断的作业当成成功记录。
+- [49723109315](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49723109315) 的 build 20 只有第一个作业通过。18.5 模拟器在 WebKit 回收后，新页面准备和编译超过 UI 等待时间。27.2 首次系统文件面板打开缓慢，没找到取消按钮。源码引擎试验 [49724518651](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49724518651) 的文件树交互未改变展开状态，[49728026209](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49728026209) 的测试在第 90 秒结束，应用稍后实际输出成功。后续检测文件夹当前值、区分编译与普通点击的等待时间，并保留相同的输出校验。
+
 ## Orchid 0.13.0，build 18
 
 [49713627116](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49713627116) 的三个作业全部通过。构建使用提交 0702df2cf3f27811d09dcdd0683929de5f8f64ce，采用第三方固定版本 XTool 引擎。设备 IPA 为 179,281,880 字节，SHA-256 为 9062a425ce15ce6f94051457f466d298f9031ae1b99bd55470c61a2f098e4cca。Mac 与设备程序的 __text 均为 9,771,732 字节，SHA-256 为 281399d185652bad2ef740b53bfcd38959a6e650d64cabc9b382145c91ee9c3b。Windows 独立重复平台与加载命令转换，复核 177 个打包成员、90 个纯算术用例和 7 次合成重签。
