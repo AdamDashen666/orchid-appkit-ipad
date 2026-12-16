@@ -39,7 +39,9 @@ int main(int argc,char **argv) { @autoreleasepool {
         int budget=160;
         NSMutableArray *items=[NSMutableArray new];
         controls((__bridge AXUIElementRef)windows.firstObject,items,0,&budget);
-        id optional=nil,skip=nil;
+        id optional=nil,skip=nil,deny=nil,proceed=nil;
+        BOOL denied=NO,other=NO;
+        int radios=0;
         BOOL install=NO;
         for(id raw in items) {
             AXUIElementRef el=(__bridge AXUIElementRef)raw;
@@ -51,6 +53,13 @@ int main(int argc,char **argv) { @autoreleasepool {
             if (title.length>100 || [title rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"@/\\"]].location!=NSNotFound) title=@"";
             if (intelligence && !component) {
                 [available addObject:@{@"type":radio?@"radio":@"button",@"name":title,@"checked":@(checked),@"enabled":@(enabled)}];
+                if (radio) {
+                    radios++;
+                    if ([title isEqual:@"Never, External agents can’t use tools in Xcode."] && enabled) {
+                        deny=raw;
+                        denied=checked;
+                    } else if (checked) other=YES;
+                } else if (enabled && !check && [title isEqual:@"Continue"]) proceed=raw;
                 continue;
             }
             if (!component || radio) continue;
@@ -67,6 +76,15 @@ int main(int argc,char **argv) { @autoreleasepool {
         if(component && chosen) {
             action=[@"Press " stringByAppendingString:label((__bridge AXUIElementRef)chosen)];
             result=AXUIElementPerformAction((__bridge AXUIElementRef)chosen,kAXPressAction);
+        } else if (intelligence && radios==3 && deny && proceed) {
+            // One action per observation. Re-read the three options in a separate invocation.
+            if (!strcmp(argv[2],"deny") && !denied) {
+                action=@"Select Never";
+                result=AXUIElementPerformAction((__bridge AXUIElementRef)deny,kAXPressAction);
+            } else if ((!strcmp(argv[2],"verify") || !strcmp(argv[2],"deny")) && denied && !other) {
+                action=@"Confirm Never";
+                result=AXUIElementPerformAction((__bridge AXUIElementRef)proceed,kAXPressAction);
+            }
         }
     }
     CFRelease(app);

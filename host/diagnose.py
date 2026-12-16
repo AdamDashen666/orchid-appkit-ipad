@@ -65,7 +65,11 @@ def main():
         if os.environ.get('GITHUB_ACTIONS')=='true' and len(state['apps'])==1 and sec<32:
             pids=run('pgrep','-x','Xcode').stdout.split()
             if len(pids)==1:
-                mode='observe' if any(e['action']=='Press Continue' and e['result']==0 for e in actions) else 'components'
+                done={e['action'] for e in actions if e['result']==0}
+                mode='components'
+                if 'Press Continue' in done:mode='deny'
+                if 'Select Never' in done:mode='verify'
+                if 'Confirm Never' in done:mode='observe'
                 result=run('work/options',pids[0],mode)
                 if result.returncode==0:
                     step=json.loads(result.stdout)
