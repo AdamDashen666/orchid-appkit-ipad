@@ -1,0 +1,135 @@
+"""Link independent, generated references to the desktop import names. Hosted Macs only.
+No desktop implementation or header is copied. No referenced function is invoked.
+"""
+from pathlib import Path
+import json,os,plistlib,sys,re,shutil,subprocess,time,hashlib
+from install import run,cli,require,create
+from sdk_types import newest,app_version
+
+OUT=Path('out')
+WORK=Path('work/imports')
+SYMBOL=re.compile(r'_[a-zA-Z0-9_$.]+')
+def manifest(names):
+    require(len(names)==len(set(names)) and all(SYMBOL.fullmatch(s) for s in names),'unsupported symbol spelling')
+    lines=['extern const unsigned char ref%d __asm__("%s");'%(k,s) for k,s in enumerate(names)]
+    lines+=['const unsigned orchidCount = %d;'%len(names),
+            'const void *const orchidEntries[] = {'+', '.join('&ref%d'%k for k in range(len(names)))+'};',
+            'const char *const orchidNames[] = {'+', '.join('"'+s+'"' for s in names)+'};']
+    return '\n'.join(lines)+'\n'
+def needed(image):
+    raw=cli('xcrun','nm','-arch','arm64','-um',image)
+    allnames,strong=set(),set()
+    for line in raw.splitlines():
+        m=re.search(r'(\S+) \(from AppKit\)\s*$',line)
+        if m:
+            allnames.add(m[1])
+            if not re.search(r'\bweak\b',line[:m.start()]):strong.add(m[1])
+    require(strong and all(SYMBOL.fullmatch(s) for s in allnames),'bad AppKit import list')
+    return dict(all=sorted(allnames),strong=sorted(strong))
+def flags(sdk,extra):
+    triple='arm64-apple-ios17.0'+('-simulator' if sdk=='iphonesimulator' else '')
+    args=['xcrun','--sdk',sdk,'clang','-target',triple]
+    if extra:args+=['-F',f'work/{sdk}/Payload/MacProbe.app/Frameworks','-framework','AppKitShim','-Wl,-rpath,@executable_path/Frameworks']
+    return args+['-framework','UIKit','-framework','Foundation']
+
+def probe(names,sdk,shim,destination=None):
+    test=WORK/'Reference.c'
+    test.write_text(manifest(names))
+    exe=destination or WORK/'trial'
+    p=run(*flags(sdk,shim),test,WORK/(sdk+'-app.o'),'-o',exe,timeout=100)
+    if p.returncode==0:
+        require(exe.stat().st_size>2000,'linker returned no data')
+        return [],''
+    msg=p.stderr.replace(str(Path.cwd()),'<root>')
+    require('undefined symbol' in msg.lower(),msg[-1200:])
+    # New and classic Apple linkers format missing references differently.
+    missing=sorted(s for s in names if ('"'+s+'"') in msg or ('undefined symbol: '+s+'\n') in msg)
+    require(missing,'unrecognized linker error '+msg[:500])
+    return missing,msg
+
+def resolve(names,sdk,shim):
+    remaining=set(names)
+    attempts=[]
+    failure=''
+    while remaining:
+        missing,msg=probe(sorted(remaining),sdk,shim)
+        attempts.append(dict(requested=len(remaining),reportedMissing=len(missing)))
+        if not missing:break
+        if not failure:failure=msg
+        remaining.difference_update(missing)
+        require(len(attempts)<=len(names),'no link progress')
+    require(remaining,'no positive links')
+    # Separately verify two previously unresolved names, preventing a diagnostic
+    # about a related name from being counted as evidence.
+    negatives=sorted(set(names)-remaining)
+    for item in negatives[:1]+negatives[-1:]:
+        found,_=probe([item],sdk,shim)
+        require(found==[item],'single-name control '+item)
+    return dict(bound=sorted(remaining),unresolved=negatives,passes=attempts,firstError=failure[:820])
+
+def interactive(names):
+    folder=WORK/'LinkPanel.app'
+    folder.mkdir()
+    (folder/'Frameworks').mkdir()
+    source=Path('work/iphonesimulator/Payload/MacProbe.app/Frameworks/AppKitShim.framework')
+    shutil.copytree(source,folder/'Frameworks/AppKitShim.framework')
+    ident='org.localtest.temporary.linkpanel'
+    info=dict(CFBundleIdentifier=ident,CFBundleExecutable='LinkPanel',CFBundleName='LinkPanel',
+              CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',UIDeviceFamily=[2],
+              MinimumOSVersion='17.0',CFBundleSupportedPlatforms=['iPhoneSimulator'],UILaunchScreen={})
+    (folder/'Info.plist').write_bytes(plistlib.dumps(info))
+    missing,msg=probe(names,'iphonesimulator',True,folder/'LinkPanel')
+    require(not missing,msg[:250])
+    cli('codesign','-fs','-',folder)
+    cli('codesign','--verify','--deep','--strict',folder)
+    device,spec=create()
+    try:
+        cli('xcrun','simctl','bootstatus',device,'-b',timeout=270)
+        cli('xcrun','simctl','install',device,folder,timeout=260)
+        path=(OUT/'panel.log').resolve()
+        cli('xcrun','simctl','launch','--stderr='+str(path),device,ident,timeout=100)
+        data=Path(cli('xcrun','simctl','get_app_container',device,ident,'data'))
+        require(data.is_absolute() and device.lower() in str(data).lower(),'unexpected test container')
+        result=data/'Documents/providers.json'
+        for _ in range(46):
+            if result.is_file():break
+            time.sleep(1)
+        require(result.is_file(),'panel failed '+(path.read_text()[:420] if path.exists() else 'no stderr'))
+        providers=json.loads(result.read_bytes())
+        require(sorted(providers)==names,'incorrect runtime bind set')
+        time.sleep(3)
+        cli('xcrun','simctl','io',device,'screenshot','out/panel.png')
+        return dict(simulator=spec,observed=providers)
+    finally:
+        run('xcrun','simctl','shutdown',device)
+        run('xcrun','simctl','delete',device)
+
+def main():
+    require(os.getenv('RUNNER_ENVIRONMENT')=='github-hosted','use an isolated Mac')
+    WORK.mkdir(parents=True)
+    current=Path(cli('xcode-select','-p')).resolve().parents[1]
+    apps=list(dict.fromkeys([current,newest()]))
+    report={'handles':{},'results':{},'sdk':{}}
+    def save(): (OUT/'link-study.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
+    for host in apps:
+        root=host/'Contents'
+        sample={key:needed(root/name) for key,name in [('main','MacOS/Xcode'),('IDEKit','Frameworks/IDEKit.framework/IDEKit')]}
+        report['handles'][app_version(host)]=sample
+    names=sorted(set.union(*(set(item['strong']) for value in report['handles'].values() for item in value.values())))
+    report['strongNames']=names
+    save()
+    for sdk in ('iphoneos','iphonesimulator'):
+        report['sdk'][sdk]=cli('xcrun','--sdk',sdk,'--show-sdk-version')
+        cmd=flags(sdk,False)[:6]
+        cli(*cmd,'-fobjc-arc','-c','host/LinkPanel.m','-o',WORK/(sdk+'-app.o'))
+        report['results'][sdk]={}
+        for bridge in (False,True):
+            record=resolve(names,sdk,bridge)
+            tag='bridge' if bridge else 'sdk'
+            report['results'][sdk][tag]=record
+            print('STRONG_LINK',sdk,tag,len(names),len(record['bound']),len(record['unresolved']),record['passes'],flush=True)
+            save()
+    report['panel']=interactive(report['results']['iphonesimulator']['bridge']['bound'])
+    save()
+    print('APPKIT_REFERENCE_BIND_PASS',len(report['panel']['observed']),flush=True)
+if __name__=='__main__':main()
