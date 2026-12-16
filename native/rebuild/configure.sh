@@ -25,6 +25,7 @@ assert old in text or new in text
 if old in text:path.write_text(text.replace(old,new,1))
 PY
 bash native/rebuild/xtool/scripts/patch-mobile-compiler-ios-sources.sh
+python3 native/rebuild/macho_target.py "$src/llvm-project"
 python3 native/rebuild/darwin_link.py copy "$base"
 mkdir -p "$base/empty-string-processing" "$base/empty-swift-syntax" "$base/package"
 target=arm64-apple-ios16.0

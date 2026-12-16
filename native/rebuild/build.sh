@@ -7,6 +7,16 @@ export NINJA_STATUS="[%f/%t %p elapsed %es] "
 ninja -C "$build" -j 3 -k 3 XToolCompilerEngine
 lib="$base/package/libXToolCompilerEngine.dylib"
 test -s "$lib"
+python3 - "$lib" <<'PY'
+from pathlib import Path
+import sys
+lib=Path(sys.argv[1]).read_bytes()
+if b'This version of lld does not support linking for platform' in lib:
+    raise SystemExit('unexpected downstream-only linker')
+if b'which is different from target platform' not in lib:
+    raise SystemExit('expected Mach-O platform mismatch diagnostic missing')
+print('LLD_TARGET_DIAGNOSTICS_PASS')
+PY
 file "$lib"
 xcrun vtool -show-build "$lib"
 otool -L "$lib" | tee out/engine-libraries.txt
