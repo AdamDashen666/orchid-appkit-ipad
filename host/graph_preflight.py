@@ -65,7 +65,10 @@ def main():
                 if row['kind']=='bundle':
                     row['finalHash']=sha(path)
                     require(row['hash']==row['finalHash'],'unexpected file change')
-            for side,expect in [('mac',[True,False,False]),('mobile',[False,True,False])]:
+            # Compare with the previous same-host runs, including their
+            # cross-target control, before interpreting the rest of the batch.
+            modern=spec['platform']=='27.2' and next(iter(hosts)).startswith('Version 27.')
+            for side,expect in [('mac',[True,modern,False]),('mobile',[modern,True,False])]:
                 require([d[side]['preflight'] for p,d in controls]==expect,'unexpected loader controls')
             values=[d for p,d in allitems]
             report=dict(version=version,device=spec,graph=graph,host=next(iter(hosts)),simulator=next(iter(systems)),rows=values)

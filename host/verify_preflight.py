@@ -38,10 +38,13 @@ def validate_probe(data,name,bundle=False):
     if reason=='absent' and len(data['error'])==600 and bundle:return 'truncated'
     return reason
 
-def control(i,name,mac,mobile):
+def control(i,name,mac,mobile,modern=False):
     require(name==CONTROLS[i],'wrong control')
     validate_probe(mac,name,i!=2);validate_probe(mobile,name,i!=2)
-    require([mac['preflight'],mobile['preflight']]==[[True,False],[False,True],[False,False]][i],'control preflight mismatch')
+    # On the macOS 27 / iOS simulator 27.2 host, both cross-target
+    # controls preflight true. That result cannot establish platform support.
+    expected=[[True,modern],[modern,True],[False,False]]
+    require([mac['preflight'],mobile['preflight']]==expected[i],'control preflight mismatch')
     require(mac['readable']==mobile['readable']==(i!=2),'control file visibility')
 
 def sample(folder,stored,d=None):
@@ -54,6 +57,7 @@ def sample(folder,stored,d=None):
     require('PREFLIGHT_COMPLETE '+str(len(inputs)) in log,'preflight did not complete')
     rows=[]
     groups=collections.defaultdict(list)
+    modern=d['device']['platform']=='27.2' and d['mac']['system'].startswith('Version 27.')
     for i,(item,a,b) in enumerate(zip(inputs,d['mac']['checks'],d['mobile']['checks'])):
         ver=item['version'];name=item['image']
         line=f"PREFLIGHT {ver} {name} host {a['preflight']} sim {b['preflight']} readable {b['readable']}"
@@ -61,7 +65,7 @@ def sample(folder,stored,d=None):
         require(item['hash']==item['finalHash'] and (sha(item['hash']) if i!=2 else item['hash'] is None),'input integrity mismatch')
         if i<3:
             require(ver=='control','control label')
-            control(i,name,a,b)
+            control(i,name,a,b,modern)
             continue
         require(ver in stored,'unexpected Xcode')
         if name=='Xcode':require(item['hash']==stored[ver],'launcher changed since installation test')
@@ -100,11 +104,12 @@ def closure(file,stored,samples,original=None,d=None):
     focus={r['name']:r for r in samples if r['version']==v}
     touched=set()
     rows=[]
+    modern=d['device']['platform']=='27.2' and d['host'].startswith('Version 27.')
     for i,r in enumerate(d['rows']):
         kind,key,a,b=r['kind'],r['key'],r['mac'],r['mobile']
         name=key.split('/')[-1]
         if i<3:
-            control(i,name,a,b)
+            control(i,name,a,b,modern)
             continue
         bundle=kind=='bundle'
         host=validate_probe(a,name,bundle)
