@@ -35,6 +35,7 @@ extern const void *const orchidEntries[];
     NSURL *folder=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     NSData *json=[NSJSONSerialization dataWithJSONObject:images options:NSJSONWritingSortedKeys error:NULL];
     if (![json writeToURL:[folder URLByAppendingPathComponent:@"providers.json"] atomically:YES]) return NO;
+    NSLog(@"PANEL_CLASS_LOOKUP AppKit=%d principal=%d",NSClassFromString(@"NSApplication")!=Nil,NSClassFromString(@"IDEApplication")!=Nil);
     NSLog(@"LINK_PANEL_READY %u",orchidCount);
     return YES;
 }

@@ -30,6 +30,7 @@ def flags(sdk,extra):
     triple='arm64-apple-ios17.0'+('-simulator' if sdk=='iphonesimulator' else '')
     args=['xcrun','--sdk',sdk,'clang','-target',triple]
     if extra:args+=['-F',f'work/{sdk}/Payload/MacProbe.app/Frameworks','-framework','AppKitShim','-Wl,-rpath,@executable_path/Frameworks']
+    if os.getenv('ORCHID_MAIN_NAMES')=='1':args+=['-framework','CoreFoundation','-lobjc']
     return args+['-framework','UIKit','-framework','Foundation']
 
 def probe(names,sdk,shim,destination=None):
@@ -119,13 +120,24 @@ def main():
     WORK.mkdir(parents=True)
     current=Path(cli('xcode-select','-p')).resolve().parents[1]
     apps=list(dict.fromkeys([current,newest()]))
+    whole=os.getenv('ORCHID_MAIN_NAMES')=='1'
     report={'handles':{},'results':{},'sdk':{}}
+    if whole:report['direct']={}
     def save(): (OUT/'link-study.json').write_text(json.dumps(report,indent=2,sort_keys=True)+'\n')
     for host in apps:
         root=host/'Contents'
         sample={key:needed(root/name) for key,name in [('main','MacOS/Xcode'),('IDEKit','Frameworks/IDEKit.framework/IDEKit')]}
         report['handles'][app_version(host)]=sample
+        if whole:
+            from loader import imports
+            allrows=imports(cli('xcrun','nm','-arch','arm64','-um',root/'MacOS/Xcode'))
+            require(len(allrows)>20 and len({s for _,s,_ in allrows})==len(allrows),'unexpected direct import list')
+            require(all(SYMBOL.fullmatch(s) for _,s,_ in allrows),'unexpected symbol format')
+            report['direct'][app_version(host)]=[dict(owner=k,name=s,weak=w) for k,s,w in sorted(allrows)]
     names=sorted(set.union(*(set(item['strong']) for value in report['handles'].values() for item in value.values())))
+    if whole:
+        names=sorted({r['name'] for item in report['direct'].values() for r in item if not r['weak']})
+        print('DIRECT_IMPORT_VERSIONS',[(v,len(d)) for v,d in report['direct'].items()],flush=True)
     report['strongNames']=names
     save()
     for sdk in ('iphoneos','iphonesimulator'):
@@ -136,6 +148,11 @@ def main():
         for bridge in (False,True):
             require(probe(['_NSLog'],sdk,bridge)[0]==[],'baseline linkage failed')
             require(probe(['_OrchidAbsentControl'],sdk,bridge)[0]==['_OrchidAbsentControl'],'negative linkage failed')
+            if whole:
+                principal='_OBJC_CLASS_$_IDEApplication'
+                found,_=probe([principal],sdk,bridge)
+                require(found==[principal],'unexpected principal provider')
+                print('PRINCIPAL_LINK_UNAVAILABLE',sdk,('bridge' if bridge else 'sdk'),flush=True)
             record=resolve(names,sdk,bridge)
             tag='bridge' if bridge else 'sdk'
             report['results'][sdk][tag]=record
