@@ -35,7 +35,7 @@ def peek(app,project):
     return observations
 
 def main():
-    app=Path(run('xcode-select','-p').stdout.strip()).resolve().parents[1]
+    app=Path(os.environ.get('DEVELOPER_DIR') or run('xcode-select','-p').stdout.strip()).resolve().parents[1]
     project=Path('work/TrailStats/TrailStats.xcodeproj').resolve()
     source=project.parent/'main.swift'
     assert (project/'project.pbxproj').is_file() and source.is_file()
@@ -76,6 +76,11 @@ def main():
                     print('OPTIONAL_COMPONENTS',step,flush=True)
                     actions.append(step)
                     if step['result']==0:time.sleep(1)
+        save()
+    if os.environ.get("ORCHID_IDE_BUILD")=="1":
+        from build import observe
+        details["guiBuild"]=observe()
+        print("GUI_BUILD",details["guiBuild"],flush=True)
         save()
     # Run the CLI only after observing the GUI. Do not attribute its results to the GUI.
     build=run('xcodebuild','-project',project,'-scheme','TrailStats','-configuration','Release',

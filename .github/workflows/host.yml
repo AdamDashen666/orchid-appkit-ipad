@@ -12,7 +12,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 16
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Observe an AppKit control and the stock IDE, then compile the same project separately
@@ -24,8 +24,10 @@ jobs:
           ruby editor/example.rb
           xcrun clang -arch arm64 -fobjc-arc host/State.m -framework AppKit -framework CoreGraphics -framework Foundation -framework ApplicationServices -o work/state
           xcrun clang -arch arm64 -fobjc-arc host/Options.m -framework AppKit -framework Foundation -framework ApplicationServices -o work/options
-          python3 -u host/diagnose.py | tee out/session.log
-      - uses: actions/upload-artifact@v4
+          xcrun clang -arch arm64 -fobjc-arc host/Build.m -framework AppKit -framework Foundation -framework ApplicationServices -o work/menu
+          ORCHID_IDE_BUILD=1 python3 -u host/diagnose.py | tee out/session.log
+          python3 host/verify.py out --gui-build --save out/result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: Control-${{ matrix.runner }}
