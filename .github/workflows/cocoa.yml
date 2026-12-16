@@ -1,0 +1,28 @@
+name: Swift AppKit migration
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  convert:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the Mac Swift app and add the iOS overlay
+        shell: bash
+        run: bash cocoa/build.sh 2>&1 | tee swift-build.log
+      - name: Compare the two launches and test search
+        shell: bash
+        if: ${{ !cancelled() && hashFiles('work/iphonesimulator/Payload/MacProbe.app/_CodeSignature/CodeResources') != '' }}
+        run: bash cocoa/sim.sh 2>&1 | tee out/swift-sim.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Swift-proof
+          path: |
+            out/
+            swift-build.log
+          retention-days: 7

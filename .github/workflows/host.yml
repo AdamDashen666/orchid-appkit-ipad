@@ -1,0 +1,32 @@
+name: Stock IDE and CLI controls
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Observe an AppKit control and the stock IDE, then compile the same project separately
+        shell: bash
+        run: |
+          mkdir -p work out
+          test "$(uname -m)" = arm64
+          (sw_vers; xcodebuild -version; xcrun xed --help || true) > out/environment.txt 2>&1
+          ruby editor/example.rb
+          xcrun clang -arch arm64 -fobjc-arc host/State.m -framework AppKit -framework CoreGraphics -framework Foundation -framework ApplicationServices -o work/state
+          python3 -u host/diagnose.py | tee out/session.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Control-${{ matrix.runner }}
+          path: out/
+          retention-days: 7

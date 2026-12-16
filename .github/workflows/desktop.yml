@@ -1,0 +1,38 @@
+name: Xcode compatibility report
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the document compatibility framework for comparison
+        shell: bash
+        run: |
+          mkdir -p work out
+          (uname -m; sw_vers; xcodebuild -version; xcodebuild -showsdks; xcrun simctl list devices available) | tee out/host.log
+          test "$(uname -m)" = arm64
+          python3 editor/host.py work/Host.m
+          xcrun --sdk iphoneos clang -target arm64-apple-ios17.0 -fobjc-arc -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim -framework UIKit -framework QuartzCore -framework Foundation -framework Metal -framework CoreGraphics -framework GameController work/Host.m -o work/AppKitShim
+          nm -gUj work/AppKitShim > out/shim.txt
+          echo 'int main(void) { return 0; }' > work/mini.c
+          ruby editor/example.rb || echo "No example project available on this runner"
+          xcrun simctl list devicetypes | grep "iPad Pro.*M4" | tee out/M4-types.txt || true
+      - name: Compare preinstalled desktop versions with their device SDKs
+        shell: bash
+        run: python3 -u scripts/desktop_report.py | tee out/report.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Xcode-metadata-${{ matrix.runner }}
+          path: out/
+          retention-days: 7

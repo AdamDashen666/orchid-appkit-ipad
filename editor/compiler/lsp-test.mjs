@@ -1,0 +1,37 @@
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import assert from 'node:assert/strict';
+import {createEngine,unpack} from './engine.js';
+const dir=fileURLToPath(new URL('../../work/toolchain/',import.meta.url));
+const engine=createEngine({load:async name=>unpack(name,readFileSync(resolve(dir,name)))});
+const main='// 🌿 多文件测试\nlet label = "Hello"\nlet n = square(9)\nprint(label.uppercased(), n)\n';
+const lib='func square(_ n: Int) -> Int { n*n }\n';
+async function req(mode,content,at,other=false){
+  const files=[{filename:'main.swift',content}];
+  if(other)files.push({filename:'数学.swift',content:lib});
+  const result=await engine.build({mode,files,cursor:at});
+  console.log(mode,JSON.stringify(result).slice(0,700));
+  return result;
+}
+const onName=main.indexOf("square")+2;
+let r=await req('hover',main,onName,true);
+assert.match(r.output,/func square/);
+r=await req('definition',main,onName,true);
+assert.equal(r.choices[0].file,'数学.swift');
+assert.equal(r.choices[0].start,5);
+r=await req('references',main,onName,true);
+assert.equal(r.choices.length,2);
+r=await req('symbols',main,0,true);
+assert.equal(r.choices[0].start,main.indexOf('label'));
+r=await req('signature',main,main.indexOf('9'),true);
+assert.match(r.output,/square/);
+const prefix='let s = "🌱"\nprint(s.uppe';
+r=await req('complete',prefix,prefix.length,false);
+const choice=r.choices.find(c=>c.insert==='uppercased()');
+assert.ok(choice && choice.start===prefix.length-4 && choice.length===4);
+r=await req('test','import Testing\n@Test func good() { #expect(6*7 == 42) }\n',0);
+assert.ok(r.ok && r.code===0 && r.error.includes('passed'));
+r=await req('test','import Testing\n@Test func bad() { #expect(6*7 == 43) }\n',0);
+assert.ok(!r.ok && r.code!==0 && r.error.includes('failed'));
+console.log('ORCHID_LSP_PASS 6 semantic methods and 2 Swift Testing outcomes');

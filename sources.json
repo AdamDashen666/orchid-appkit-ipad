@@ -1,0 +1,8 @@
+{
+  "reference": "https://github.com/zorrobyte/macos-on-ios-public/tree/c2562a333d4de4c08da4ceb4a4f1485bddb84e04",
+  "issues": "https://api.github.com/repos/zorrobyte/macos-on-ios-public/issues?state=all&per_page=100",
+  "license": "https://www.apple.com/legal/sla/docs/xcode.pdf",
+  "requirements": "https://developer.apple.com/support/xcode/",
+  "profiles": "https://developer.apple.com/documentation/technotes/tn3125-inside-code-signing-provisioning-profiles",
+  "workflow": "https://github.com/AdamDashen666/orchid-appkit-ipad/actions"
+}

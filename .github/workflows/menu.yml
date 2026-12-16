@@ -1,0 +1,40 @@
+name: AppKit menu and host tests
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the lab's own Mac interface
+        run: bash nib/inspect.sh
+      - name: Run the compiled nib and the framework with real macOS AppKit
+        shell: bash
+        run: bash nib/mac.sh 2>&1 | tee out/mac-test.log
+      - name: Compare the missing outlet with the converted menu on the simulator
+        shell: bash
+        if: always()
+        run: bash nib/test.sh 2>&1 | tee out/comparison.log
+      - name: Observe the stock IDE opening the lab project on the Mac
+        if: always() && github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          mkdir -p work out
+          ruby editor/example.rb
+          xcrun clang -arch arm64 -fobjc-arc nib/Windows.m -framework CoreGraphics -framework Foundation -o work/windows
+          python3 -u nib/observe.py | tee out/observations.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Menu-${{ matrix.runner }}
+          path: out/
+          retention-days: 7

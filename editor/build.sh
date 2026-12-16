@@ -1,0 +1,60 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p work out
+mac=work/Orchid.app/Contents/MacOS
+mkdir -p "$mac" work/Orchid.app/Contents/Resources
+python3 editor/host.py work/Host.m
+macsdk=$(xcrun --sdk macosx --show-sdk-path)
+for name in Workspace Editor Runner Project; do
+  xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -c "editor/$name.m" -o "work/$name.o"
+done
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc editor/TestFiles.m work/Workspace.o work/Project.o -framework Foundation -o work/TestFiles
+work/TestFiles
+xcrun swiftc -target arm64-apple-macos14.0 -sdk "$macsdk" -parse-as-library editor/Metrics.swift work/Editor.o work/Workspace.o work/Runner.o work/Project.o -framework WebKit -framework AppKit -framework Foundation -Xlinker -headerpad_max_install_names -Xlinker -force_load -Xlinker work/syntax/macosx/parser.a -o "$mac/Orchid"
+cp "$mac/Orchid" work/MacProbe-mac
+cp work/syntax/macosx/SwiftSyntax-LICENSE.txt work/Orchid.app/Contents/Resources/
+cp -R work/Compiler work/Template work/Orchid.app/Contents/Resources/
+python3 editor/layout.py macosx
+codesign --force --sign - work/Orchid.app
+otool -L work/MacProbe-mac | tee out/mac-load.txt
+nm -um work/MacProbe-mac > out/mac-imports.txt
+mkdir -p work/icons
+xcrun --sdk macosx swift editor/Icon.swift work/icons
+for sdk in iphonesimulator iphoneos; do
+  base=work/$sdk
+  app=$base/Payload/Orchid.app
+  fw=$app/Frameworks/AppKitShim.framework
+  mkdir -p "$fw"
+  platform=ios
+  target=arm64-apple-ios17.0
+  if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; platform=iossimulator; fi
+  xcrun --sdk "$sdk" clang -fobjc-arc -target "$target" -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim -framework UIKit -framework QuartzCore -framework Foundation -framework Metal -framework CoreGraphics -framework GameController work/Host.m native/Build.m native/Archive.m -lz -o "$fw/AppKitShim"
+  mkdir -p "$app/Native"
+  python3 native/layout.py "$app/Native" "$sdk" --editor --standard
+  cc="$app/Frameworks/OrcCC.framework"
+  python3 native/engine.py "$sdk" "$cc"
+  chmod +x "$cc/OrcCC"
+  install_name_tool -id @rpath/OrcCC.framework/OrcCC "$cc/OrcCC"
+  otool -L "$cc/OrcCC" > "out/$sdk-engine.txt"
+  codesign -fs - "$cc"
+  cp work/syntax/macosx/SwiftSyntax-LICENSE.txt "$app/"
+  cp work/icons/*.png "$app/"
+  cp -R work/Compiler work/Template "$app/"
+  python3 editor/layout.py "$sdk"
+  python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
+  python3 scripts/paths.py "$app/MacProbe"
+  mv "$app/MacProbe" "$app/Orchid"
+  chmod +x "$app/Orchid"
+  xcrun vtool -show-build "$app/Orchid" | tee "out/$sdk-platform.txt"
+  otool -L "$app/Orchid" | tee "out/$sdk-load.txt"
+  nm -um "$app/Orchid" > "out/$sdk-imports.txt"
+  nm -gUj "$fw/AppKitShim" > "out/$sdk-exports.txt"
+  python3 editor/symbols.py "$sdk"
+  codesign -fs - "$fw"
+  codesign -fs - "$app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+done
+(cd work/iphoneos && zip -qry ../../out/Orchid-resign.ipa Payload)
+unzip -t out/Orchid-resign.ipa
+ditto -c -k --keepParent work/Orchid.app out/Orchid-mac.zip
+python3 scripts/check_ipa.py out/Orchid-resign.ipa

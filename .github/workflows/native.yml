@@ -1,0 +1,56 @@
+name: Native build proof
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compiler:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Host and simulator
+        shell: bash
+        run: |
+          mkdir -p work out
+          test "$(uname -m)" = arm64
+          (sw_vers; xcodebuild -version; uname -m; xcrun simctl list runtimes) | tee out/machine.log
+      - uses: actions/cache@v4
+        with:
+          path: work/engine
+          key: native-engine-v1-${{ hashFiles('native/engine.py') }}
+      - uses: actions/cache/restore@v4
+        id: swift-modules
+        with:
+          path: work/oss-swift
+          key: swift-org-modules-${{ hashFiles('native/stdlib-lock.json') }}
+      - name: Select the open source Swift language modules
+        run: bash native/fetch-stdlib.sh
+      - uses: actions/cache/save@v4
+        if: steps.swift-modules.outputs.cache-hit != 'true'
+        with:
+          path: work/oss-swift
+          key: swift-org-modules-${{ hashFiles('native/stdlib-lock.json') }}
+      - name: Link the ARM64 simulator compiler app
+        shell: bash
+        run: bash native/build.sh iphonesimulator 2>&1 | tee out/build-sim.log
+      - name: Build the same program from an iOS application project with Xcode
+        run: |
+          bash native/reference.sh
+          bash native/pulse-reference.sh
+      - name: Compile two ARM64 executables inside the app and launch the simulator build
+        if: ${{ !cancelled() && hashFiles('work/native-iphonesimulator/Payload/OrchidNative.app/OrchidNative') != '' }}
+        shell: bash
+        run: bash native/sim.sh 2>&1 | tee out/test.log
+      - name: Package the device compiler
+        if: ${{ !cancelled() && hashFiles('work/engine/*.zip') != '' }}
+        shell: bash
+        run: bash native/build.sh iphoneos 2>&1 | tee out/build-device.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Native-evidence
+          path: out/
+          retention-days: 7

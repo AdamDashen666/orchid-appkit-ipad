@@ -1,0 +1,36 @@
+name: AppKit launch controls
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, xcode-27]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Launch a macOS principal class from a converted private framework
+        shell: bash
+        run: bash launch/main.sh 2>&1 | tee entry-build.log
+      - name: Exercise open and reopen using real NSDocument calls across two converted images
+        shell: bash
+        run: bash launch/documents.sh 2>&1 | tee out/document-build.log
+      - name: Compare the original Metal probe with two shader targets
+        if: always() && matrix.runner == 'macos-15'
+        shell: bash
+        run: bash launch/metal.sh 2>&1 | tee metal.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Entry-evidence-${{ matrix.runner }}
+          path: |
+            out/
+            entry-build.log
+            metal.log
+          retention-days: 7

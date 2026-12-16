@@ -1,0 +1,134 @@
+name: Local editor
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  editor:
+    runs-on: macos-15
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check environment
+        run: |
+          mkdir -p out work
+          test "$(uname -m)" = arm64
+          (uname -m; sw_vers; xcodebuild -version; swiftc --version; xcrun simctl list devices available; gem list xcodeproj) | tee out/tools.log
+          echo "KEY=$(xcodebuild -version | tail -1 | tr -d ' ')" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        id: cache
+        with:
+          path: work/syntax
+          key: parser-v1-${{ env.KEY }}-${{ hashFiles('editor/parser.sh','editor/Parser.swift') }}
+      - name: Build offline Swift parser
+        shell: bash
+        run: |
+          for sdk in iphonesimulator iphoneos macosx; do
+            bash editor/parser.sh "$sdk" 2>&1 | tee -a out/parser.log
+          done
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: work/syntax
+          key: parser-v1-${{ env.KEY }}-${{ hashFiles('editor/parser.sh','editor/Parser.swift') }}
+      - uses: actions/cache/restore@v4
+        id: compiler-cache
+        with:
+          path: work/toolchain
+          key: wasm4-${{ hashFiles('editor/compiler/assets.py') }}
+      - name: Package the pinned offline Swift 6.3.3 compiler
+        shell: bash
+        run: |
+          node --version
+          npm ci --prefix editor/compiler --ignore-scripts --no-audit --no-fund
+          python3 editor/compiler/assets.py work/toolchain
+          node editor/compiler/prepare.mjs work/Compiler | tee out/compiler-assets.log
+      - uses: actions/cache/save@v4
+        if: steps.compiler-cache.outputs.cache-hit != 'true'
+        with:
+          path: work/toolchain
+          key: wasm4-${{ hashFiles('editor/compiler/assets.py') }}
+      - name: Test Swift, SourceKit and macros independently of the UI
+        shell: bash
+        run: |
+          node editor/compiler/storage-test.mjs | tee out/storage-tests.log
+          node editor/compiler/page-test.mjs | tee out/page-tests.log
+          node editor/compiler/test.mjs out | tee out/compiler-tests.log
+          node editor/compiler/lsp-test.mjs | tee out/sourcekit-tests.log
+      - name: Build a real Xcode command-line project and save the native result
+        shell: bash
+        run: bash editor/example.sh 2>&1 | tee out/example.log
+      - name: Build the Orchard iPad project with Xcode as a separate reference
+        run: |
+          bash native/reference.sh
+          bash native/pulse-reference.sh
+      - uses: actions/cache@v4
+        with:
+          path: work/oss-swift
+          key: swift-org-modules-${{ hashFiles('native/stdlib-lock.json') }}
+      - name: Load the pinned Swift.org standard library
+        run: bash native/fetch-stdlib.sh
+      - uses: actions/cache@v4
+        with:
+          path: work/engine
+          key: native-engine-v1-${{ hashFiles('native/engine.py') }}
+      - name: Build Mac and convert editor
+        shell: bash
+        run: bash editor/build.sh 2>&1 | tee out/build.log
+      - name: Launch the unconverted AppKit application in an isolated workspace
+        run: python3 editor/mac_smoke.py
+      - name: Save the same simulator binaries for additional M4 devices
+        run: bash editor/retest.sh prepare
+      - uses: actions/upload-artifact@v4
+        with:
+          name: simulator-only
+          path: simulator-only.tar
+          retention-days: 1
+      - name: Launch editor and run UI tests
+        if: ${{ !cancelled() && hashFiles('out/Orchid-resign.ipa') != '' }}
+        shell: bash
+        run: bash editor/sim.sh 2>&1 | tee out/simulator.log
+      - name: Verify machine code and saved files
+        shell: bash
+        run: |
+          python3 editor/verify.py out | tee out/checks.log
+          python3 editor/retest.py out
+          python3 scripts/test_signing.py out/Orchid-resign.ipa | tee out/signing-controls.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Editor-evidence
+          path: out/
+          retention-days: 7
+  confirm:
+    needs: editor
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            runtime: "18.5"
+          - runner: xcode-27
+            runtime: "27.2"
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 23
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-only
+      - name: Recheck the exact simulator build on a second M4 size
+        env:
+          ORCHID_M4_INCHES: "13"
+          ORCHID_RUNTIME: ${{ matrix.runtime }}
+        run: bash editor/retest.sh run
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Retest-${{ matrix.runtime }}
+          path: out/
+          retention-days: 7

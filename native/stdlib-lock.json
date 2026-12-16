@@ -1,0 +1,222 @@
+{
+  "embedded/Swift.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "80aaa9ab1f6262f41f50f4a60d77aa036880b65124e7b35790cea7c2795fe65a",
+    "size": 19384112
+  },
+  "embedded/Swift.swiftmodule/arm64-apple-none-macho.swiftmodule": {
+    "sha256": "f869deec5c1b4c6629ecc5ce493b9d1a6b00917fc36a2a3611a05e107a8414f1",
+    "size": 19430688
+  },
+  "iphoneos/Swift.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "a7835066c9d3a570dccdd6aebf479324f8824ba4a6e13efa83571cb513c3871f",
+    "size": 2182390
+  },
+  "iphoneos/Swift.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "f563ee5a059aa90d7e6e2fe1ae2f3c471d2006d1fa1ddb46d37cec15a2c17d7b",
+    "size": 16870392
+  },
+  "iphoneos/SwiftOnoneSupport.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "8f401a61bb4ebf9f85bbe1e14a6016fe6bdf869e315c482111babbce7b434033",
+    "size": 1091
+  },
+  "iphoneos/SwiftOnoneSupport.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "5672b44c3100e059884606e59f76184fa8fee004944056caf9830eaa8a055c52",
+    "size": 247004
+  },
+  "iphoneos/_Builtin_float.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "ce85ecfd9ca7bb777a7c0e104ff1a23e111eb3322d8e529e662f4897b5f865c0",
+    "size": 4228
+  },
+  "iphoneos/_Builtin_float.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "cdff5a7bcdeea2b32b4e6bbb4f516b255164a22a791eda3746960eb7fdc3cbcb",
+    "size": 23356
+  },
+  "iphoneos/_Concurrency.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "95d7f225c108173447e041f5d80060c9a47f7b887c515352eca3dd8b1fa385cc",
+    "size": 278228
+  },
+  "iphoneos/_Concurrency.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "317b116c5e1d81be2802ae3458528c0708dbc491f0cfc0d051c0dc0bea7a3481",
+    "size": 907236
+  },
+  "iphoneos/_RegexParser.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "1b58b3b212868cd1b460da3d26aedecfce96ffeb38db105f85aa5aad3f91b648",
+    "size": 78643
+  },
+  "iphoneos/_RegexParser.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "e42f5df2b93c8881c6d52d963f67201aa8cb6d9da4b6592874c297c813572eed",
+    "size": 413228
+  },
+  "iphoneos/_StringProcessing.swiftmodule/arm64-apple-ios.swiftinterface": {
+    "sha256": "5e4312474b19c10f226e5da901cd893acdb7bc6399d80b2893f9cfbecccca12f",
+    "size": 22874
+  },
+  "iphoneos/_StringProcessing.swiftmodule/arm64-apple-ios.swiftmodule": {
+    "sha256": "f102833975161af08acf8728a4681482227020e5da7731322a3244140317a5f1",
+    "size": 476000
+  },
+  "iphoneos/libswiftCore.tbd": {
+    "sha256": "7f22da5e221ea5fc567651d875255ec62fffa1d1950ad59aeb50a17d36f36a83",
+    "size": 739348
+  },
+  "iphonesimulator/Swift.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "b002ccb3895d6ba4bc4b9067a2d40219f0008de38630a8b2980a8c175a0202b9",
+    "size": 2182400
+  },
+  "iphonesimulator/Swift.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "acc3bc38c50893c600acf117d18aed0d2afd0b1df19e9ddfe9617e6ae71b92c9",
+    "size": 16870412
+  },
+  "iphonesimulator/SwiftOnoneSupport.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "6bf3276a7aa607336db5f6129754c4a80875fa24e27645cd23bdb737856a1963",
+    "size": 1101
+  },
+  "iphonesimulator/SwiftOnoneSupport.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "b9e7298aa032c99dc9197fbe831917cae10b113054c53afa3848683ef3071912",
+    "size": 247024
+  },
+  "iphonesimulator/_Builtin_float.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "95c72c3794be47874d1c8aaf9ec04d0bdc5d4aaffddb3a82093226e1fbcc8dac",
+    "size": 4238
+  },
+  "iphonesimulator/_Builtin_float.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "07981bd90c8608570ed7d0472c4bde7cff534c49100007f9b0ea644381efeb73",
+    "size": 23376
+  },
+  "iphonesimulator/_Concurrency.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "b2ee534e12093a28277c2138a25b352900c987cbe876049aac073dc2def36d50",
+    "size": 278238
+  },
+  "iphonesimulator/_Concurrency.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "e1aea0911b0c21a1270d9ef7f72d123877944d5aeca825894b188c1f87eec84e",
+    "size": 907256
+  },
+  "iphonesimulator/_RegexParser.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "7cc86ad9c41b2f023741c066e9b57853634b209bad2c48ebef26f45e608c0bc5",
+    "size": 78653
+  },
+  "iphonesimulator/_RegexParser.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "bba3a93ae99f6320b56b1952fe82abcf4d694be2b6d7b4cc2920928a028ce4b7",
+    "size": 413248
+  },
+  "iphonesimulator/_StringProcessing.swiftmodule/arm64-apple-ios-simulator.swiftinterface": {
+    "sha256": "f5377a1327182d7a6dbb76aa4af7f8e29c20a46f6181938caabc567e434fe51f",
+    "size": 22884
+  },
+  "iphonesimulator/_StringProcessing.swiftmodule/arm64-apple-ios-simulator.swiftmodule": {
+    "sha256": "bc7b28e8c8ce1ffd2296d9610cce18c76924d6f73d9006d45d7eec9d643e5224",
+    "size": 476020
+  },
+  "iphonesimulator/libswiftCore.tbd": {
+    "sha256": "1469e932d089ae1fec6903bc05253211ab1d0498a97fa739b14007ddd6accffd",
+    "size": 739368
+  },
+  "shims/AssertionReporting.h": {
+    "sha256": "b544df43e97ff37086f9bf0a41090e6f0207010933be016b3bd4ad8806693b09",
+    "size": 2588
+  },
+  "shims/CoreFoundationShims.h": {
+    "sha256": "4993a1d3c72252b171c4315b773d99d11867abd239755a5f778f6544d3263517",
+    "size": 3301
+  },
+  "shims/EmbeddedShims.h": {
+    "sha256": "63038e50a0354298116d85254cc652b2a702e1412fde32521063aefdd02a8f6b",
+    "size": 2894
+  },
+  "shims/FoundationShims.h": {
+    "sha256": "c28c4625cde9dc0bb06eb291b78695ef27cafff4c32f82138d07d4578c042440",
+    "size": 2179
+  },
+  "shims/GlobalObjects.h": {
+    "sha256": "626fdb1bea4f4d5df87161b214e7c2916d0e3167621939490c7906e58a29ded4",
+    "size": 2911
+  },
+  "shims/HeapObject.h": {
+    "sha256": "7dcbcad3b6af30fef6b0f474d12ee87bffd1ea333d66c631b40973552d4cf109",
+    "size": 11536
+  },
+  "shims/KeyPath.h": {
+    "sha256": "238bc9c2ae30a038c444ab2d78f28931f68d11a35b353ef497760a220a4f396e",
+    "size": 5479
+  },
+  "shims/LibcOverlayShims.h": {
+    "sha256": "c552d062e27a0eda7c1c5e59724db74ab93e7463e3087ec4a2c685ab5c080162",
+    "size": 3813
+  },
+  "shims/LibcShims.h": {
+    "sha256": "0dc3bd866bb4e9ede7379c0ac6bcd76a5efc85d66e47044856fd125a470be898",
+    "size": 6421
+  },
+  "shims/MetadataSections.h": {
+    "sha256": "acf334ab6e05763f4fdf2309cf291ea586213da8df090e06a7aad59e1db21fc4",
+    "size": 3575
+  },
+  "shims/ObjCShims.h": {
+    "sha256": "d7ceb06cff66ae8cc63fa6a848bb81291ce7b1fd9c41b9a7628da0805052e764",
+    "size": 1426
+  },
+  "shims/Random.h": {
+    "sha256": "942ac04105665b7c076901008fcc755e930e0ef8350127a8273ab67bf3ce4820",
+    "size": 1151
+  },
+  "shims/RefCount.h": {
+    "sha256": "fd34f003ad43aae66ed976473d6f5df99488c256d471e6c40f9b4ad05292a92f",
+    "size": 53466
+  },
+  "shims/Reflection.h": {
+    "sha256": "49fb9609f2748c30dd4db4d4b3ff98543147c2bc4f7d6991dafa422aecb40ff8",
+    "size": 985
+  },
+  "shims/RuntimeShims.h": {
+    "sha256": "6657bd8cca07a0d7ffab906d48a3793e914e875e4565e03bd25809a3b1c56d9c",
+    "size": 5687
+  },
+  "shims/RuntimeStubs.h": {
+    "sha256": "3daf9fba8fb1ba25ceea71ed561e2910e7ab2b2baf39402f9cf486c39f7dea10",
+    "size": 1189
+  },
+  "shims/SwiftStdbool.h": {
+    "sha256": "29ee078c5d2d5ea3a6c086a388f707b09b9a064db754ea114602985e0dbbe2f6",
+    "size": 703
+  },
+  "shims/SwiftStddef.h": {
+    "sha256": "972583952d490ff2b623b9fd22cbd63b2dc6bc74ed215448dd91c9bed46ad403",
+    "size": 2234
+  },
+  "shims/SwiftStdint.h": {
+    "sha256": "1fb98df56238c545da0d0efb8b724502e8e4bf9380c586ef7d8fe22297a6b426",
+    "size": 2999
+  },
+  "shims/System.h": {
+    "sha256": "da52c7a4a38fc5b5e21b3b9c28f0c7fd4ea6894c6f8c769e79339689a9ecf33f",
+    "size": 10330
+  },
+  "shims/Target.h": {
+    "sha256": "5739973eee2eab1f369851d4ed342f6a810a0d0949389168869a415b3f7819ef",
+    "size": 1377
+  },
+  "shims/ThreadLocalStorage.h": {
+    "sha256": "0c6d74e30e8921cf0ed57463410d31ca0df08b6dd1519e1251c4008f9c7b7248",
+    "size": 785
+  },
+  "shims/Visibility.h": {
+    "sha256": "a5aa0d3b2c8d825056997272555bc7b684b0db471d26f1945cd7c99f80540c7b",
+    "size": 10828
+  },
+  "shims/_SwiftConcurrency.h": {
+    "sha256": "43bec5f9cda12084a18dd91af11b1c25ec23f07f6283cc28ad2a6560419c2777",
+    "size": 969
+  },
+  "shims/_SwiftDistributed.h": {
+    "sha256": "59d32c1257e7bf02aabb0bd70094098e361ed9c2748713b08c3275b0b7dad19a",
+    "size": 882
+  },
+  "shims/_SynchronizationShims.h": {
+    "sha256": "44137912666d5b225dfa99e071ab32b2aa6902fc5a449718f33268d94128b040",
+    "size": 1841
+  },
+  "shims/module.modulemap": {
+    "sha256": "0539fa78a60bb0657ad724c3daf1e17f5398518fee1ed64625b70eb52f6f1b7f",
+    "size": 809
+  }
+}

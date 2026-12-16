@@ -1,0 +1,10 @@
+{
+  "name": "orchid-local-compiler",
+  "private": true,
+  "version": "0.4.0",
+  "type": "module",
+  "dependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "esbuild": "0.25.12"
+  }
+}

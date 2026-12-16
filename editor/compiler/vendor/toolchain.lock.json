@@ -1,0 +1,34 @@
+{
+  "release": {
+    "repo": "tothambrus11/swift-toolchain-wasm",
+    "tag": "swift-6.3.3-wasm",
+    "swiftVersion": "6.3.3"
+  },
+  "note": "Single source of truth for the vendored toolchain. `file` is the logical name the app requests; `gz` is what lives on disk in toolchain/ and what serve.mjs sends with Content-Encoding: gzip. sha256 is the hash of the gunzipped artifact, gzSha256 of the .gz itself. Both are filled in on the first `npm run fetch` (trust on first use) and verified on every later run; `--update-lock` re-pins deliberately.",
+  "assets": [
+    {
+      "file": "swift-frontend.wasm",
+      "gz": "swift-frontend.wasm.gz",
+      "sha256": "5e0b98037d684cf8c336d806021f82c4be69c7b992016d49c260c99efe4ca427",
+      "gzSha256": "e0a1adc961d9ce9d396fd57a113046cfbe475f51af292b20ed042d7c13e85194",
+      "bytes": 152712034,
+      "gzBytes": 37152171
+    },
+    {
+      "file": "wasm-ld.wasm",
+      "gz": "wasm-ld.wasm.gz",
+      "sha256": "00a8d674564664c694dbdc958b915744862a7751a9b1ed48fd68ac2b3c41ec12",
+      "gzSha256": "773a938c2b7a39de30780e3bd57b109b55e8b6da394c4c4dc8933f331ab5fcb1",
+      "bytes": 59529083,
+      "gzBytes": 15186105
+    },
+    {
+      "file": "swift-sysroot-core.tar",
+      "gz": "swift-sysroot-core.tar.gz",
+      "sha256": "4b112ec0660e84accb13467d04959035388a064aec053dbe998cef9c63eb9314",
+      "gzSha256": "92be8bfe12128b07bce73c0afa540aa8247ff93c2d35508af6646cd29f5d981a",
+      "bytes": 103403520,
+      "gzBytes": 21439188
+    }
+  ]
+}

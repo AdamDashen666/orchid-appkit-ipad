@@ -1,0 +1,56 @@
+name: iPad MacProbe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Inspect toolchain
+        run: |
+          mkdir -p work out
+          (uname -m; sw_vers; xcodebuild -version; xcodebuild -showsdks; xcrun simctl list devices available) | tee out/environment.txt
+          test "$(uname -m)" = arm64
+      - name: Upstream unit tests
+        run: |
+          python3 reference/tools/test_macho.py
+          python3 reference/tools/test_reservations.py
+      - name: Build macOS probe and iPad IPA
+        if: always()
+        run: bash scripts/build.sh iphoneos 2>&1 | tee out/device-build.log
+        shell: bash
+      - name: Launch converted probe on iPad Simulator
+        if: always()
+        run: bash scripts/sim.sh 2>&1 | tee out/simulator.log
+        shell: bash
+      - name: Read Xcode dependency metadata and run host control
+        if: always()
+        run: python3 -u scripts/detail.py 2>&1 | tee out/audit.log
+        shell: bash
+      - name: Compare iOS and macOS link and type checks
+        if: always()
+        shell: bash
+        run: bash scripts/check_sdk.sh 2>&1 | tee out/sdk-check.log
+      - name: Test required ServiceManagement load in a separate simulator control
+        if: always()
+        shell: bash
+        run: bash scripts/control.sh "$(cat work/device.txt)" 2>&1 | tee out/control.log
+      - name: Build original Metal probe and verify both IPA packages
+        if: always()
+        shell: bash
+        run: |
+          python3 scripts/check_ipa.py out/MacProbe-resign.ipa
+          bash scripts/metal.sh 2>&1 | tee out/metal.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MacProbe-evidence
+          path: out/
+          retention-days: 7
+
+

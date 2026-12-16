@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.Cocoa.XIB" version="3.0" toolsVersion="21701" targetRuntime="MacOSX.Cocoa" propertyAccessControl="none" useAutolayout="YES">
+  <dependencies>
+    <deployment identifier="macosx"/>
+    <plugIn identifier="com.apple.InterfaceBuilder.CocoaPlugin" version="21701"/>
+  </dependencies>
+  <objects>
+    <customObject id="-2" userLabel="File's Owner" customClass="NSApplication">
+      <connections>
+        <outlet property="delegate" destination="xCc-ta-3pa" id="23a-Ub-8bC"/>
+      </connections>
+    </customObject>
+    <customObject id="-1" userLabel="First Responder" customClass="FirstResponder"/>
+    <customObject id="-3" userLabel="Application" customClass="NSObject"/>
+    <customObject id="xCc-ta-3pa" customClass="StudioMenuDelegate">
+      <connections>
+        <outlet property="fileCommands" destination="KmL-B0-wdl" id="nfe-p0-Bh1"/>
+      </connections>
+    </customObject>
+    <menu title="Main Menu" systemMenu="main" id="n3t-xx-S2v">
+      <items>
+        <menuItem title="Studio" id="qrE-Hr-VDy">
+          <modifierMask key="keyEquivalentModifierMask"/>
+          <menu key="submenu" title="Studio" systemMenu="apple" id="yIm-Vg-rRP">
+            <items>
+              <menuItem title="Quit Studio" keyEquivalent="q" id="qxe-Jg-jDL">
+                <connections><action selector="terminate:" target="-1" id="hZ1-xb-pL1"/></connections>
+              </menuItem>
+            </items>
+          </menu>
+        </menuItem>
+        <menuItem title="File" id="fdG-3K-RwZ">
+          <modifierMask key="keyEquivalentModifierMask"/>
+          <menu key="submenu" title="File" id="KmL-B0-wdl">
+            <items>
+              <menuItem title="Open Sample" keyEquivalent="o" id="pNy-Qf-AA3">
+                <connections><action selector="openSample:" target="xCc-ta-3pa" id="xnE-i7-SQB"/></connections>
+              </menuItem>
+              <menuItem title="Count Lines" keyEquivalent="l" id="puw-FW-f4N">
+                <connections><action selector="countLines:" target="xCc-ta-3pa" id="etN-mP-cB2"/></connections>
+              </menuItem>
+            </items>
+          </menu>
+        </menuItem>
+      </items>
+    </menu>
+  </objects>
+</document>
