@@ -1,0 +1,48 @@
+name: Retest an existing simulator build
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Local editor run ID from this repository
+        type: string
+        required: true
+        default: "49691932109"
+      tar_sha256:
+        description: Expected digest of simulator-only.tar
+        type: string
+        required: true
+        default: "13033824bab94ea592acca0cf9e2c6ea0b40aeeecb03edfa014bd3474086a643"
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repeat:
+    runs-on: xcode-27
+    timeout-minutes: 44
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: simulator-only
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - name: Check input and repeat the full interactive suite with the same apps
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ inputs.tar_sha256 }}
+          ORCHID_M4_INCHES: "13"
+          ORCHID_RUNTIME: "27.2"
+        run: |
+          mkdir -p out
+          test "${#EXPECTED_SHA256}" -eq 64
+          shasum -a 256 simulator-only.tar | tee out/tar-sha256.txt
+          test "$(cut -d ' ' -f 1 out/tar-sha256.txt)" = "$EXPECTED_SHA256"
+          bash editor/retest.sh run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: Repeat-27.2
+          path: out/
+          retention-days: 7

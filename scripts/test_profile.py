@@ -15,11 +15,23 @@ def validate_fields():
     bid="org.localtest.orchideditor"
     ent={**fields,"application-identifier":"EXAMPLE123."+bid,"keychain-access-groups":["EXAMPLE123."+bid]}
     profile_check(profile,ent,bid)
+    profile_check({**profile,"Platform":["iOS"]},ent,bid)
+    enterprise={k:v for k,v in profile.items() if k!="ProvisionedDevices"}
+    profile_check({**enterprise,"ProvisionsAllDevices":True},ent,bid)
     for p,e,b,reason in [
         ({"TeamIdentifier":[]},{},bid,"team mismatch"),
         ({},{},bid+".different","bundle id mismatch"),
         ({"ExpirationDate":expiry-datetime.timedelta(days=2)},{},bid,"expired profile"),
         ({"ProvisionedDevices":[]},{},bid,"no devices"),
+        ({"ProvisionedDevices":"LOCAL-TEST"},{},bid,"no devices"),
+        ({"ProvisionsAllDevices":True},{},bid,"conflicting"),
+        ({"Platform":["OSX"]},{},bid,"missing iOS"),
+        ({"Platform":"iOS"},{},bid,"missing iOS"),
+        ({"TeamIdentifier":"EXAMPLE123"},{},bid,"team mismatch"),
+        ({"ApplicationIdentifierPrefix":"EXAMPLE123"},{},bid,"bundle id mismatch"),
+        ({},{"get-task-allow":0},bid,"manual review"),
+        ({},{"keychain-access-groups":["EXAMPLE123.*"]},bid,"unauthorized"),
+        ({"Entitlements":{**fields,"application-identifier":"EXAMPLE123.org.?????test.*"}},{},bid,"App ID not authorized"),
         ({},{"get-task-allow":True},bid,"unauthorized"),
         ({},{"keychain-access-groups":["ANOTHER123.*"]},bid,"unauthorized"),
         ({},{"unused-capability":True},bid,"absent in profile"),

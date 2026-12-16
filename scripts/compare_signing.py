@@ -5,7 +5,7 @@ No network, no keychain access and no need for a private key.
 import argparse,hashlib,os,plistlib,re,shutil,stat,struct,subprocess,tempfile,zipfile
 from pathlib import Path
 from retag import commands
-from check_ipa import require,inspect,profile_check
+from check_ipa import require,inspect,profile_check,signature_slots
 from windows_replay import text_section
 
 def openssl():
@@ -35,17 +35,7 @@ def cms(data,detached=None):
 def signature(b):
     entries=[struct.unpack_from("<II",b,x+8) for c,x,l in commands(b) if c==0x1d]
     require(len(entries)==1,"missing or duplicate LC_CODE_SIGNATURE")
-    off,count=entries[0]
-    magic,size,n=struct.unpack_from(">III",b,off)
-    require(magic==0xfade0cc0 and size<=count and n<=64 and size>=12+n*8 and off+count<=len(b),"invalid signature range")
-    slots={}
-    for i in range(n):
-        slot,p=struct.unpack_from(">II",b,off+12+i*8)
-        require(slot not in slots and 12+n*8<=p and p+8<=size,"invalid signature table")
-        length=struct.unpack_from(">I",b,off+p+4)[0]
-        require(8<=length and p+length<=size,"invalid signature blob")
-        slots[slot]=b[off+p:off+p+length]
-    return slots
+    return signature_slots(b,*entries[0])
 
 def mapped_sections(b):
     """Compare every file-backed section. Re-signing may change the link-edit blob."""
@@ -91,6 +81,10 @@ def validate_bundle(z,root,main,signed,expected=None,editor_export=False):
         require(plist.get("UIDeviceFamily")==[2],"device family changed")
         require(plist.get("UIFileSharingEnabled") and plist.get("LSSupportsOpeningDocumentsInPlace"),"file sharing unavailable")
     slots=signature(b)
+    if not main:
+        require(not ent and root+"embedded.mobileprovision" not in z.namelist(),"framework carries app entitlements or a profile")
+    if signed and main:
+        print("Entitlement representations", "XML" if 5 in slots else "", "DER" if 7 in slots else "DER absent (review before use)")
     if editor_export and not signed:
         # LLD signs its pages only. The first full bundle signature is made later.
         require(adhoc and not has_cms and not ent,"expected a raw LLD export")
@@ -108,6 +102,8 @@ def validate_bundle(z,root,main,signed,expected=None,editor_export=False):
     require(cd[identifier:].split(b"\0",1)[0].decode()==plist['CFBundleIdentifier'],"CodeDirectory identifier differs from Info.plist")
     resources=z.read(root+"_CodeSignature/CodeResources")
     for key,data in [(1,info),(2,slots.get(2)),(3,resources),(5,slots.get(5)),(7,slots.get(7))]:
+        if data is None and key<=special:
+            require(not any(cd[h-key*width:h-(key-1)*width]),'slot missing for recorded digest '+str(key))
         if data is not None:
             pos=h-key*width
             require(key<=special and cd[pos:pos+width]==hashlib.new(algorithm,data).digest()[:width],
@@ -167,7 +163,7 @@ def snapshot(path,signed=False,device=None,editor_export=False):
             profile=plistlib.loads(payload)
             require(app["identity"] in profile["DeveloperCertificates"],"app certificate is not in profile")
             profile_check(profile,app["ent"],app["info"]["CFBundleIdentifier"])
-            if device:
+            if device and profile.get('ProvisionsAllDevices') is not True:
                 require(device.strip().casefold() in {x.casefold() for x in profile.get("ProvisionedDevices",[])},"device not in profile")
                 print("Provided device identifier found in profile")
             print("CMS contents intact, same certificate in app, nested code and profile")
@@ -180,13 +176,13 @@ def compare(original,candidate):
         label=first["info"]["CFBundleExecutable"]
         for field in ["text","sections","loads","resources"]:
             require(first[field]==second[field],label+" mismatch: "+field)
-        for field in ["CFBundleExecutable","CFBundlePackageType","MinimumOSVersion","UIDeviceFamily","CFBundleShortVersionString","CFBundleVersion","CFBundleSupportedPlatforms"]:
+        for field in ["CFBundleExecutable","CFBundlePackageType","MinimumOSVersion","UIDeviceFamily","CFBundleShortVersionString","CFBundleVersion","CFBundleSupportedPlatforms","UIApplicationSceneManifest","NSPrincipalClass","UIFileSharingEnabled","LSSupportsOpeningDocumentsInPlace","UISupportedInterfaceOrientations","UISupportedInterfaceOrientations~ipad","UIRequiresFullScreen","UILaunchScreen","UIMainStoryboardFile","UIBackgroundModes","LSSupportsOpeningDocumentsInPlace~ipad","UIFileSharingEnabled~ipad"]:
             require(first["info"].get(field)==second["info"].get(field),label+" changed "+field)
         for key in first["ent"]:
-            require(first["ent"][key]==second["ent"].get(key),label+" changed entitlement "+key)
+            require(key in second['ent'] and plistlib.dumps(first['ent'][key])==plistlib.dumps(second['ent'][key]),label+" changed entitlement "+key)
         extras=set(second["ent"])-set(first["ent"])
         if extras:print(label,"new entitlement keys (review):",sorted(extras))
-        require(not any(k.startswith("com.apple.private.") or k in ("com.apple.security.cs.allow-jit","com.apple.security.cs.allow-unsigned-executable-memory") for k in extras),"unexpected restricted capability")
+        require(not any(k.startswith(("com.apple.private.","com.apple.security.cs.")) or k in ("dynamic-codesigning","run-unsigned-code","platform-application") for k in extras),"unexpected restricted capability")
     print("Original code sections, dependency paths, local compiler resources and baseline entitlements matched.")
 
 if __name__=="__main__":

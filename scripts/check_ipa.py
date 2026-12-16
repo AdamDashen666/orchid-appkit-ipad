@@ -1,33 +1,50 @@
 """Offline inspection of MacProbe before/after NB signing. Never uploads credentials."""
-import argparse,datetime,fnmatch,hashlib,plistlib,struct,subprocess,zipfile
+import argparse,datetime,hashlib,plistlib,struct,subprocess,zipfile
+from entitlements import read_slots
 from retag import commands,version
 def require(test,msg):
     if not test: raise ValueError(msg)
-def parse_signature(buf,off,length):
+def signature_slots(buf,off,length):
+    require(0<=off<=len(buf) and 12<=length<=len(buf)-off,"invalid signature range")
     magic,size,n=struct.unpack_from(">III",buf,off)
-    require(magic==0xfade0cc0 and size<=length and off+length<=len(buf),"invalid signature")
+    require(magic==0xfade0cc0 and 1<=n<=64 and 12+8*n<=size<=length,"invalid signature")
     slots={}
+    ranges=[]
     for i in range(n):
         tag,rel=struct.unpack_from(">II",buf,off+12+8*i)
+        require(tag not in slots and 12+8*n<=rel<=size-8,"bad or duplicate signature offset")
         sigmagic,count=struct.unpack_from(">II",buf,off+rel)
-        require(rel+count<=size,"bad signature offset")
-        slots[tag]=buf[off+rel:off+rel+count]
+        require(count>=8 and rel+count<=size,"invalid signature blob")
+        require(all(rel>=end or rel+count<=start for start,end in ranges),"overlapping signature slots")
+        ranges.append((rel,rel+count))
+        slots[tag]=bytes(buf[off+rel:off+rel+count])
+    require(len(slots.get(0,b""))>=44,"missing or short CodeDirectory")
+    if 0x10000 in slots:require(slots[0x10000][:4]==bytes.fromhex("fade0b01"),"unexpected CMS header")
+    return slots
+def parse_signature(buf,off,length):
+    slots=signature_slots(buf,off,length)
     cd=slots[0]
-    magic,_,_,flags,h,_,_,pages,limit,width,typ,_,bits=struct.unpack_from(">9I4B",cd)
+    magic,_,_,flags,h,_,special,pages,limit,width,typ,_,bits=struct.unpack_from(">9I4B",cd)
     require(magic==0xfade0c02 and limit==off and 0<bits<=20,"unsupported CodeDirectory")
+    require(typ in (1,2,3,4) and width=={1:20,2:32,3:20,4:48}[typ],"invalid digest size")
+    require(44+special*width<=h and h+pages*width<=len(cd),"invalid hash range")
     step=1<<bits
     require(pages==(limit+step-1)//step,"invalid page count")
     algo={1:"sha1",2:"sha256",3:"sha256",4:"sha384"}[typ]
     for i in range(pages):
         digest=hashlib.new(algo,buf[i*step:min((i+1)*step,limit)]).digest()[:width]
         require(digest==cd[h+i*width:h+(i+1)*width],"code hash mismatch")
-    ent=plistlib.loads(slots[5][8:]) if 5 in slots else {}
+    ent=read_slots(slots)
     return ent, bool(flags&2),len(slots.get(0x10000,b""))>8,pages
 def inspect(buf,main,component="shim"):
     paths=[]; rpaths=[];platform=None;sig=None
     for c,x,l in commands(buf):
-        if c==0x32:platform,minimum,sdk=struct.unpack_from("<III",buf,x+8)
-        if c==0x1d:sig=parse_signature(buf,*struct.unpack_from("<II",buf,x+8))
+        if c==0x32:
+            require(platform is None and l>=24,"invalid or duplicate platform command")
+            platform,minimum,sdk=struct.unpack_from("<III",buf,x+8)
+        if c==0x1d:
+            require(sig is None and l==16,"invalid or duplicate signature command")
+            sig=parse_signature(buf,*struct.unpack_from("<II",buf,x+8))
         if c in (12,0x80000018,0x8000001c,0x8000001f,0x80000023,13):
             pos=struct.unpack_from("<I",buf,x+8)[0]
             path=buf[x+pos:x+l].split(b"\0")[0].decode()
@@ -47,24 +64,37 @@ def inspect(buf,main,component="shim"):
     ent,adhoc,cms,pages=sig
     print("main" if main else "framework",f"arm64 iOS {minimum>>16}+, hashed pages",pages,"adhoc",adhoc,"CMS present",cms,"entitlement keys",sorted(ent))
     return ent,adhoc,cms
+def permitted_string(value,pattern):
+    if not isinstance(value,str) or not isinstance(pattern,str):return False
+    if any(x in value for x in ('*','?','[',']')):return False
+    return value==pattern or (pattern.endswith('*') and pattern.count('*')==1 and value.startswith(pattern[:-1]))
 def profile_check(profile,ent,bid):
     p=profile["Entitlements"]
     aid=ent.get("application-identifier","")
     team=ent.get("com.apple.developer.team-identifier")
-    require(team and team in profile.get("TeamIdentifier",[]),"team mismatch")
-    require(aid in [x+"."+bid for x in profile["ApplicationIdentifierPrefix"]],"bundle id mismatch")
-    require(fnmatch.fnmatchcase(aid,p["application-identifier"]),"App ID not authorized")
+    teams=profile.get("TeamIdentifier")
+    prefixes=profile.get("ApplicationIdentifierPrefix")
+    require(isinstance(teams,list) and isinstance(team,str) and team and team in teams,"team mismatch")
+    require(isinstance(prefixes,list) and isinstance(bid,str) and bid and all(isinstance(x,str) and x for x in prefixes)
+            and aid in [x+"."+bid for x in prefixes],"bundle id mismatch")
+    require(permitted_string(aid,p["application-identifier"]),"App ID not authorized")
+    if "Platform" in profile:require(isinstance(profile["Platform"],list) and "iOS" in profile["Platform"],"profile missing iOS")
     now=datetime.datetime.now(datetime.timezone.utc)
     expiry=profile["ExpirationDate"]
     if expiry.tzinfo is None:expiry=expiry.replace(tzinfo=datetime.timezone.utc)
     require(expiry>now,"expired profile")
-    require(profile.get("ProvisionedDevices"),"no devices in profile")
+    devices=profile.get("ProvisionedDevices")
+    any_device=profile.get("ProvisionsAllDevices") is True
+    require(not ("ProvisionedDevices" in profile and any_device),"conflicting profile device rules")
+    require(any_device or (isinstance(devices,list) and devices and all(isinstance(x,str) and x for x in devices)),"no devices in profile")
+    if any_device:print("Profile specifies ProvisionsAllDevices. No device list was validated.")
+    print("DER-Encoded-Profile present:",bool(profile.get("DER-Encoded-Profile")),"(inner DER profile and Apple trust not validated)")
     for k,v in ent.items():
         require(k in p,"entitlement absent in profile: "+k)
-        if isinstance(v,bool): require(not v or p[k] is True,"unauthorized "+k)
-        elif isinstance(v,str): require(fnmatch.fnmatchcase(v,p[k]),"unauthorized "+k)
-        elif isinstance(v,list): require(all(any(fnmatch.fnmatchcase(s,x) for x in p[k]) for s in v),"unauthorized "+k)
-        else: require(v==p[k],"manual review needed: "+k)
+        if isinstance(v,bool): require(type(p[k]) is bool and (not v or p[k] is True),"unauthorized "+k)
+        elif isinstance(v,str): require(permitted_string(v,p[k]),"unauthorized "+k)
+        elif isinstance(v,list): require(isinstance(p[k],list) and all(any(permitted_string(s,x) for x in p[k]) for s in v),"unauthorized "+k)
+        else: require(type(v)==type(p[k]) and plistlib.dumps(v)==plistlib.dumps(p[k]),"manual review needed: "+k)
     print("profile fields consistent; individual device eligibility and certificate trust unverified")
 def check(file,signed):
     with zipfile.ZipFile(file) as z:

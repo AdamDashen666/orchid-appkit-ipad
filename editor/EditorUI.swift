@@ -36,9 +36,28 @@ final class EditorUI: XCTestCase {
         let option=app.descendants(matching:.any).matching(NSPredicate(format:"label CONTAINS %@",title))
         XCTAssertTrue(option.firstMatch.waitForExistence(timeout:5),app.debugDescription)
         sleep(1)
-        let matches=option.allElementsBoundByIndex.filter{$0.isHittable && $0.elementType != .textView}
-        XCTAssertFalse(matches.isEmpty,app.debugDescription)
-        matches.last?.tap()
+        for attempt in 0...4 {
+            let matches=option.allElementsBoundByIndex.filter{$0.elementType != .textView && $0.isHittable}
+            if let match=matches.last {
+                match.tap()
+                return
+            }
+            // A long UIMenu is clipped above the keyboard on iPadOS 27.2.
+            // Scroll within its visible first rows, never the underlying editor.
+            let menus=app.collectionViews.allElementsBoundByIndex.filter {
+                !$0.buttons.allElementsBoundByIndex.filter { $0.isHittable }.isEmpty
+            }
+            guard attempt<4, let list=menus.last else { break }
+            let rows=list.buttons.allElementsBoundByIndex.filter { $0.isHittable }
+            guard rows.count>=3 else { break }
+            let from=rows[rows.count-2].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+            let to=rows[1].coordinate(withNormalizedOffset:CGVector(dx:0.5,dy:0.5))
+            guard from.screenPoint.y>to.screenPoint.y+12 else { break }
+            print("MENU_REVEAL",title,attempt+1,rows.count)
+            from.press(forDuration:0.08,thenDragTo:to,withVelocity:.slow,thenHoldForDuration:0.2)
+        }
+        capture("Menu-Failure")
+        XCTFail("No visible menu choice for \(title)\n\(app.debugDescription)")
     }
     func testEditAndReopen() {
         continueAfterFailure=false
