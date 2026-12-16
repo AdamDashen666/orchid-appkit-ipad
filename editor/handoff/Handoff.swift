@@ -35,6 +35,15 @@
         tap("run")
         expect("运行完成",timeout:178)
         output("42")
+        func closeOutput() {
+            let button=app.buttons["dismiss"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout:8) && button.isHittable)
+            button.tap()
+            let gone=NSPredicate(format:"exists == false")
+            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:gone,object:button)],timeout:12),.completed)
+        }
+        closeOutput()
+        capture("Before-edit")
         menu("tools","全选代码")
         expect("已全选")
         editor.typeText("print(7 * 8)")
@@ -45,6 +54,7 @@
         output("56")
         capture("Source-edited")
         print("HANDOFF_COPY_EDIT_PASS 42 56")
+        closeOutput()
         openBrowser("导入工程文件夹")
         navigateToExample()
         let folder=findInBrowser("Field Notes")
@@ -66,6 +76,7 @@
         for marker in ["Orchard-01.ipa","Swift    0","Clang    0","LLD    0"] {output(marker)}
         capture("Project-built")
         print("HANDOFF_PROJECT_BUILD_PASS Orchard-01")
+        closeOutput()
         menu("open","Import-01/DailyMeasure.swift")
         expect("已打开",timeout:30)
         XCTAssertEqual(editor.value as? String,"print(7 * 8)")

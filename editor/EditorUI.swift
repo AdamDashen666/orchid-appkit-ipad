@@ -79,7 +79,20 @@ final class EditorUI: XCTestCase {
     func menu(_ name: String, _ title: String) {
         tap(name)
         let option=app.descendants(matching:.any).matching(NSPredicate(format:"label CONTAINS %@",title))
-        XCTAssertTrue(option.firstMatch.waitForExistence(timeout:5),app.debugDescription)
+        if !option.firstMatch.waitForExistence(timeout:8) {
+            let button=app.buttons[name].firstMatch
+            capture("Menu-state")
+            // A synthetic tap can be ignored while a prior presentation closes.
+            // Retry once only if the toolbar has focus and no menu opened.
+            let openMenu=app.collectionViews.allElementsBoundByIndex.contains {
+                $0.buttons.allElementsBoundByIndex.contains { $0.isHittable }
+            }
+            if !openMenu && app.menus.count==0 && button.exists && button.isHittable && !option.firstMatch.exists {
+                print("MENU_CLOSED_RETRY",name)
+                button.tap()
+            }
+        }
+        XCTAssertTrue(option.firstMatch.waitForExistence(timeout:10),app.debugDescription)
         sleep(1)
         for attempt in 0...4 {
             let matches=option.allElementsBoundByIndex.filter{$0.elementType != .textView && $0.isHittable}
