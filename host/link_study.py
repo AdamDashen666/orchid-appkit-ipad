@@ -44,7 +44,17 @@ def probe(names,sdk,shim,destination=None):
     require('undefined symbol' in msg.lower(),msg[-1200:])
     # New and classic Apple linkers format missing references differently.
     missing=sorted(s for s in names if ('"'+s+'"') in msg or ('undefined symbol: '+s+'\n') in msg)
-    require(missing,'unrecognized linker error '+msg[:500])
+    if not missing:
+        # Swift and Objective-C diagnostic text may be demangled. Use the result
+        # of an actual one-reference link rather than guessing from its spelling.
+        if len(names)==1:
+            require('referenced from:' in msg and 'orchidEntries' in msg,'failure outside the address table '+msg[:380])
+            return list(names),msg
+        mid=len(names)//2
+        left,_=probe(names[:mid],sdk,shim)
+        right,_=probe(names[mid:],sdk,shim)
+        missing=left+right
+        require(missing,'inconsistent bisection '+msg[:500])
     return missing,msg
 
 def resolve(names,sdk,shim):
@@ -124,6 +134,8 @@ def main():
         cli(*cmd,'-fobjc-arc','-c','host/LinkPanel.m','-o',WORK/(sdk+'-app.o'))
         report['results'][sdk]={}
         for bridge in (False,True):
+            require(probe(['_NSLog'],sdk,bridge)[0]==[],'baseline linkage failed')
+            require(probe(['_OrchidAbsentControl'],sdk,bridge)[0]==['_OrchidAbsentControl'],'negative linkage failed')
             record=resolve(names,sdk,bridge)
             tag='bridge' if bridge else 'sdk'
             report['results'][sdk][tag]=record
