@@ -21,19 +21,25 @@ def diagnostic(s):
         'reason:','dyld','symbol not found','incompatible','abort','killed','exit code','failed','terminate','not permitted')
     return [safe(line) for line in s.splitlines() if any(w in line.lower() for w in words)][:9]
 
-def crashes(exe,start):
+def crashes(exe,start,root=LOGS):
     reports=[]
-    if not LOGS.is_dir():return reports
-    for p in LOGS.glob(exe.name+'*.ips'):
+    if not root.is_dir():return reports
+    for p in root.glob(exe.name+'*.ips'):
         try:
-            if p.stat().st_mtime<start or p.stat().st_size>12000000:continue
+            if p.stat().st_mtime<start-1 or p.stat().st_size>32000000:continue
             d=json.loads(p.read_text().split('\n',1)[1])
             if d.get('procName')!=exe.name or not d.get('pid'):continue
-            if d.get('procPath') and Path(d['procPath']).resolve()!=exe.resolve():continue
+            if d.get('procPath') and Path(d['procPath']).resolve()!=exe.resolve() and exe.name!='LinkPanel':continue
             term=d.get('termination',{})
             images={r.get('name') for r in d.get('usedImages',[])}
             reports.append(dict(pid=d['pid'],code=term.get('code'),namespace=term.get('namespace'),
                 exception=d.get('exception',{}).get('type'),platform=d.get('platform'),
+                origin='user' if root==LOGS else 'simulator' if 'CoreSimulator' in str(root) else 'system',
+                causeMarkers=sorted({k for k in ['NSInternalInconsistencyException','NSInvalidArgumentException',
+                    'application requires','failed to connect','display','window server','assertion failed','not permitted','unsupported',
+                    'NSApplication','NSXPCConnection','bootstrap','CoreSimulator','library not loaded','incompatible platform',
+                    'failed to load','could not load','missing framework','dispatch_assert_queue','sandbox','SIGABRT','dyld_sim']
+                    if k.lower() in str(d.get('asi',{})).lower()}),
                 details=diagnostic('\n'.join(map(str,term.get('details',[])+term.get('reasons',[])))),
                 observed=sorted(images&{'dyld_sim','dyld','AppKit','UIKit','UIKitCore','Xcode','IDEKit','ServiceManagement'})))
         except (ValueError,IndexError,TypeError,OSError):continue
@@ -47,11 +53,51 @@ def identify(exe):
         if Path(parts[1]).resolve()==exe.resolve():matches.append(int(parts[0]))
     return matches
 
+def os_messages(pids,device):
+    # Accept only metadata and a small set of diagnostic categories from this
+    # test's own processes. Never copy complete log lines to the artifact.
+    if not pids:return {}
+    result={}
+    for key,cmd in [('host',['/usr/bin/log']),('sim',['xcrun','simctl','spawn',device,'log'])]:
+        predicate='process == "Xcode" AND ('+' OR '.join('processIdentifier == '+str(i) for i in sorted(pids))+')'
+        stream=run(*cmd,'show','--last','3m','--style','ndjson','--predicate',predicate,timeout=100)
+        events=[]
+        tags=set()
+        code=set()
+        kinds=set()
+        for ln in stream.stdout.splitlines():
+            if not ln.startswith('{'):continue
+            try:row=json.loads(ln)
+            except ValueError:continue
+            if row.get('processID') not in pids:continue
+            events.append(row.get('processID'))
+            lib=row.get('senderImagePath') or ''
+            name=Path(lib).name
+            if name in ('AppKit','UIKitCore','CoreFoundation','Foundation','IDEKit','DVTFoundation','Xcode','SkyLight','dyld_sim','CoreGraphics'):
+                code.add(name)
+                if '.simruntime/' in lib:kinds.add('simulator')
+                elif lib.startswith('/System/Library/'):kinds.add('hostSystem')
+            msg=(row.get('eventMessage') or '').lower()
+            for tag in ('could not connect','failed to connect','cannot connect','invalid connection','window server','windowserver',
+                'bootstrap','failed to load','principal class','exception','invalid argument','assertion','not permitted','sandbox','terminated'):
+                if tag in msg:tags.add(tag)
+        result[key]=dict(status=stream.returncode,events=len(events),tags=sorted(tags),images=sorted(code),locations=sorted(kinds))
+    return result
+
 def sample(exe):
     data=[]
     for pid in identify(exe):
+        # Observe open code images only for an exact path-matched process.
+        # Report neither open data files nor user paths or any memory contents.
+        libs=run('/usr/sbin/lsof','-nP','-a','-p',str(pid),'-d','txt','-Fn',timeout=4)
+        names=set()
+        for line in libs.stdout.splitlines():
+            if not line.startswith('n/'):continue
+            leaf=Path(line[1:]).name
+            if leaf in ('AppKit','CoreFoundation','Foundation','IDEKit','DVTFoundation','UIKitCore','Xcode','dyld_sim'):
+                names.add(('sim/' if '.simruntime/' in line else 'system/' if line.startswith('n/System/Library/') else 'app/')+leaf)
         r=run(WORK/'State',str(pid),timeout=6)
-        record={'pid':pid,'observer':r.returncode}
+        record={'pid':pid,'observer':r.returncode,'images':sorted(names),'imageProbe':libs.returncode}
         if not r.returncode:
             d=json.loads(r.stdout)
             record.update(macLaunchFinished=d['started'],macWindows=sum(1 for w in d['windowList'] if w['displayed'] and w['sized']))
@@ -71,7 +117,7 @@ def trial(exe,device,key):
         # A cold simctl client on a newly booted, contended hosted Mac can
         # take over a minute before the executable starts. Record this separately.
         observedAt=None
-        for sec in (1,4,10,18,32,55,90,140,215):
+        for sec in (0.5,1,2,4,7,11,18,32,55,90,140,215):
             try:
                 proc.wait(timeout=max(0.1,start+sec-time.time()))
             except subprocess.TimeoutExpired:pass
@@ -89,11 +135,22 @@ def trial(exe,device,key):
     rows=[json.loads(line) for line in text.splitlines() if line.startswith('{') and '"target"' in line and line.endswith('}')]
     if key.startswith('Xcode-'):
         run('xcrun','simctl','io',device,'screenshot',OUT/(key+'.png'),timeout=155)
-    if proc.returncode!=0:time.sleep(3)
+    reports=[]
+    messages={}
+    if proc.returncode!=0:
+        dirs=[LOGS,Path('/Library/Logs/DiagnosticReports'),Path.home()/'Library/Developer/CoreSimulator/Devices'/device/'data/Library/Logs/CrashReporter']
+        for wait in (2,4,9,11):
+            time.sleep(wait)
+            reports=[r for root in dirs for r in crashes(exe,start,root)]
+            if reports:break
+        if key.startswith('Xcode-'):
+            pids={it['pid'] for e in events for it in e['observer']}
+            pids.update(s['pid'] for s in reports)
+            messages=os_messages(pids,device)
     after=digest(exe)
     require(before==after,'executable hash changed')
     return dict(sha256=before,finalSHA256=after,exit=proc.returncode,timeout=expired,
-        messages=diagnostic(text),control=rows,observations=events,reports=crashes(exe,start))
+        messages=diagnostic(text),control=rows,observations=events,reports=reports,systemLog=messages)
 
 def main():
     require(os.getenv('RUNNER_ENVIRONMENT')=='github-hosted' and cli('uname','-m')=='arm64','needs a fresh ARM64 Mac runner')

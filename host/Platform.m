@@ -16,6 +16,8 @@ int main(void) {
         NSString *system=NSProcessInfo.processInfo.operatingSystemVersionString;
         NSDictionary *record=@{@"target":TARGET_OS_SIMULATOR?@"simulator":@"macos",
             @"system":system,@"pid":@(getpid()),
+            @"foundationFromRuntime":@([[NSBundle bundleForClass:NSObject.class].bundlePath containsString:@".simruntime/"] ||
+                                       [[NSBundle bundleForClass:NSString.class].bundlePath containsString:@".simruntime/"]),
             @"hostAppKit":@(image(@"AppKit")),@"UIKit":@(image(@"UIKit") || image(@"UIKitCore")),
             @"simulatorLoader":@(image(@"dyld_sim")),@"hasSimulatorKey":@(getenv("SIMULATOR_UDID")!=NULL)};
         puts([[[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:record options:0 error:NULL]
