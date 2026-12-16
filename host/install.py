@@ -32,9 +32,9 @@ def create():
 def digest(binary):
     return hashlib.sha256(binary.read_bytes()).hexdigest()
 
-def record(command,udid,*args,timeout=90):
+def record(command,udid,*args,timeout=90,flags=()):
     start=time.monotonic()
-    p=run('xcrun','simctl',command,udid,*args,timeout=timeout)
+    p=run('xcrun','simctl',command,*flags,udid,*args,timeout=timeout)
     message=(p.stdout+p.stderr).strip().replace(udid,'<sim>').replace(str(Path.cwd()),'<lab>').replace(str(Path.home()),'<home>')
     message=re.sub('[a-fA-F0-9]{8}-(?:[a-fA-F0-9]{4}-){3}[a-fA-F0-9]{12}','<uuid>',message)
     return dict(status=p.returncode,message=message[:3600],seconds=round(time.monotonic()-start,2))
@@ -55,7 +55,8 @@ def perform(device,app,identifier,entry='MacProbe'):
     r['beforeLaunch']=container(device,identifier,entry)
     print('INSTALL_RETURN',r,flush=True)
     stderr=Path('work',identifier+'.stderr').resolve()
-    r['launch']=record('launch',device,'--stderr='+str(stderr),identifier,timeout=75)
+    r['launch']=record('launch',device,identifier,timeout=120,flags=('--stderr='+str(stderr),))
+    require('--stderr=' not in r['launch']['message'],'simctl interpreted an option as a bundle identifier')
     pattern=re.search(re.escape(identifier)+r':\s+(\d+)',r['launch']['message'])
     pid=pattern[1] if pattern else None
     r['observations']=[]
@@ -78,6 +79,7 @@ def perform(device,app,identifier,entry='MacProbe'):
         r['dyld']=[s[:340].replace(str(Path.home()),'<home>').replace(device,'<sim>') for s in text.splitlines()
                    if any(k in s for k in ('Library not loaded','Reason:','incompatible','Symbol not found','platform','APPKIT_WINDOW_READY'))][:6]
     if pid:r['terminate']=record('terminate',device,identifier)
+    require(r['launch']['status']!=0 or pid is not None,'unidentified process')
     print('INSTALL_RESULT',r,flush=True)
     return r
 

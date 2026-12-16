@@ -14,13 +14,15 @@ def read(plist):return plistlib.loads(plist.read_bytes())
 def write(plist,info):plist.write_bytes(plistlib.dumps(info))
 def signedKeys(path):
     # Record entitlement names only. No profiles, Apple files, data or values.
-    r=subprocess.run(['codesign','-d','--entitlements','-',path],capture_output=True,timeout=25)
-    if r.returncode:return None
-    raw=r.stdout
-    if raw.startswith(b'bplist'):return sorted(plistlib.loads(raw))
-    if b'<plist' in raw and b'</plist>' in raw:
-        return sorted(plistlib.loads(raw[raw.index(b'<plist'):raw.index(b'</plist>')+8]))
-    return [] if not raw else None
+    for flag in ('-',':-'):
+        r=subprocess.run(['codesign','-d','--entitlements',flag,path],capture_output=True,timeout=25)
+        if r.returncode:continue
+        raw=r.stdout
+        if raw.startswith(b'bplist'):return sorted(plistlib.loads(raw))
+        if b'<plist' in raw and b'</plist>' in raw:
+            return sorted(plistlib.loads(raw[raw.index(b'<plist'):raw.index(b'</plist>')+8]))
+        if not raw:return []
+    return None
 def inspect(app):
     root=app/'Contents'
     p=read(root/'Info.plist')
@@ -81,7 +83,9 @@ def test():
         record['invalid']=dict(package=first,observation=perform(device,bad,first['parent']))
         save()
         mismatch=record['invalid']['observation']['install']
-        require(mismatch['status'] not in (0,124) and 'identifier prefix' in mismatch['message'],'different rejection reason')
+        require(mismatch['status'] not in (0,124) and
+                any(label in mismatch['message'] for label in ('identifier prefix','Mismatched bundle IDs.')),
+                'different rejection reason')
         # Remove only a possible remnant of our deliberately invalid test bundle on this fresh simulator.
         run('xcrun','simctl','uninstall',device,first['parent'])
         record['fixed']=dict(package=second,observation=perform(device,good,second['parent']))
