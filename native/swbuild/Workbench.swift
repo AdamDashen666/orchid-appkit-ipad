@@ -15,13 +15,23 @@ private struct Serializer: IDEPIFSerializer {
     }
 }
 
-private struct NoExternalTools: SWBPlanningOperationDelegate {
+private struct LabTools: SWBPlanningOperationDelegate {
     func provisioningTaskInputs(targetGUID: String,
             provisioningSourceData: SWBProvisioningTaskInputsSourceData) async -> SWBProvisioningTaskInputs {
         SWBProvisioningTaskInputs(identitySerialNumber:nil)
     }
     func executeExternalTool(commandLine: [String], workingDirectory: String?,
             environment: [String:String]) async throws -> SWBExternalToolResult {
+        #if os(macOS)
+        // For this read-only host control, allow only the normal system Clang
+        // macro probe on the empty file during tool discovery.
+        if let name=commandLine.first,name.hasPrefix("/Applications/Xcode"),
+            name.hasSuffix("/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang"),
+            Array(commandLine.dropFirst().prefix(3))==["-v","-E","-dM"],
+            Array(commandLine.suffix(2))==["-c","/dev/null"] {
+            return .deferred
+        }
+        #endif
         throw WorkbenchError.externalTool
     }
 }
@@ -164,8 +174,8 @@ enum Workbench {
         request.add(target:SWBConfiguredTarget(guid:"T3",parameters:params))
         for planOnly in [true,false] {
             let op:SWBBuildOperation
-            if planOnly {op=try await session.createBuildOperationForBuildDescriptionOnly(request:request,delegate:NoExternalTools())}
-            else {op=try await session.createBuildOperation(request:request,delegate:NoExternalTools())}
+            if planOnly {op=try await session.createBuildOperationForBuildDescriptionOnly(request:request,delegate:LabTools())}
+            else {op=try await session.createBuildOperation(request:request,delegate:LabTools())}
             var described=false,events=0,tasks=0
             let mode=planOnly ? "description":"aggregate"
             for await event in try await op.start() {
