@@ -1,0 +1,63 @@
+#!/bin/bash
+set -euo pipefail
+mkdir -p work out
+bash nib/inspect.sh
+bash nib/mac.sh sheets
+python3 nib/menu.py work/MainMenu.nib out/MainMenu.plist
+python3 editor/host.py work/Host.m
+python3 nib/bridge.py
+python3 - <<'PY'
+from pathlib import Path
+source=Path('work/MenuHost.m').read_text()
+start=source.index('// MARK: NSAlert')
+end=source.index('@end',source.index('@implementation NSAlert',start))+4
+source=source[:start]+source[end:]+'\n'+Path('launch/AlertBridge.m').read_text()
+assert source.count('@implementation NSAlert')==1 and 'NSAlertFirstButtonReturn' not in source
+Path('work/AlertHost.m').write_text(source)
+PY
+xcrun simctl list devicetypes -j > work/types.json
+xcrun simctl list runtimes -j > work/runtimes.json
+xcrun simctl list devices available -j > work/available.json
+python3 launch/device.py
+id=$(cat work/device.txt)
+xcrun simctl bootstatus "$id" -b
+for name in sheetMissing sheetPrincipal sheet; do
+    bash launch/entry.sh iphonesimulator "$name"
+    app=work/$name-iphonesimulator/Payload/MacProbe.app
+    xcrun simctl install "$id" "$app"
+    xcrun simctl launch --stderr="$PWD/out/$name.log" "$id" "org.localtest.macprobe.$name" || true
+    for try in {1..20}; do
+        if grep -qE 'ALERT_WINDOW_READY|ALERT_SHEET_UNAVAILABLE|ALERT_PRINCIPAL_REJECTED' "out/$name.log"; then break; fi
+        sleep 1
+    done
+    cat "out/$name.log"
+    cp "$app/MacProbe" "out/$name-sim"
+    cp "$app/Frameworks/StudioKit.framework/StudioKit" "out/$name-kit"
+done
+grep -q ALERT_SHEET_UNAVAILABLE out/sheetMissing.log
+grep -q ALERT_PRINCIPAL_REJECTED out/sheetPrincipal.log
+grep -q ALERT_WINDOW_READY out/sheet.log
+bash launch/entry.sh iphoneos sheet
+cp work/launcher/MacProbe-mac out/launcher-mac
+cp work/kit/MacProbe-mac out/kit-mac
+nm -um out/launcher-mac > out/launcher-imports.txt
+nm -um out/kit-mac > out/kit-imports.txt
+nm -gUj work/sheet-iphoneos/Payload/MacProbe.app/Frameworks/AppKitShim.framework/AppKitShim > out/iphoneos-exports.txt
+sed 's|../editor/EditorUI.swift|../launch/AlertUI.swift|' editor/project.rb > work/Sheet.rb
+ruby work/Sheet.rb
+status=0
+xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -destination "platform=iOS Simulator,id=$id" -derivedDataPath work/Derived -parallel-testing-enabled NO -only-testing:OrchidUITests/AlertUI -resultBundlePath work/Sheets.xcresult > out/ui.log 2>&1 || status=$?
+tail -42 out/ui.log
+xcrun xcresulttool export attachments --path work/Sheets.xcresult --output-path work/attachments || true
+python3 - <<'PY'
+import json,shutil
+from pathlib import Path
+d=Path('work/attachments')
+for case in json.loads((d/'manifest.json').read_bytes()):
+    for item in case.get('attachments',[]):
+        for key in ['Cancel-control','Open-control','Sheet-result','Preserve-control']:
+            if key in item.get('suggestedHumanReadableName',''):
+                shutil.copyfile(d/item['exportedFileName'],'out/'+key+'.png')
+PY
+test "$status" == 0
+python3 launch/verify_sheets.py out

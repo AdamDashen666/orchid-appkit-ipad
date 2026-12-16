@@ -3,6 +3,7 @@ set -euo pipefail
 sdk=$1
 experiment=${2:-entry}
 source=launch/StudioKit.m
+launcher=launch/Main.m
 host=work/Host.m
 if [[ "$experiment" == menu* ]]; then
     source=nib/MenuKit.m
@@ -14,6 +15,12 @@ if [[ "$experiment" == doc* ]]; then
       cat work/Host.m launch/DocumentShim.m > work/HostDoc.m
       host=work/HostDoc.m
     fi
+fi
+if [[ "$experiment" == sheet* ]]; then
+    source=launch/AlertKit.m
+    launcher=launch/AlertMain.m
+    host=work/MenuHost.m
+    if [[ "$experiment" != sheetMissing ]]; then host=work/AlertHost.m; fi
 fi
 platform=ios
 triple=arm64-apple-ios17.0
@@ -40,12 +47,19 @@ if [[ "$experiment" == menu* ]]; then
   cp work/MainMenu.nib "$app/"
   if [[ "$experiment" == menu ]]; then cp out/MainMenu.plist "$app/"; fi
 fi
+if [[ "$experiment" == sheet* ]]; then
+  plutil -replace CFBundleDisplayName -string "Studio Sheets" "$app/Info.plist"
+  plutil -remove SHIMAppDelegate "$app/Info.plist"
+  plutil -insert NSMainNibFile -string MainMenu "$app/Info.plist"
+  if [[ "$experiment" == sheetPrincipal ]]; then plutil -replace NSPrincipalClass -string NSObject "$app/Info.plist"; fi
+  cp work/MainMenu.nib out/MainMenu.plist "$app/"
+fi
 if [[ "$experiment" == doc* ]]; then
   plutil -replace CFBundleDisplayName -string "Studio Document" "$app/Info.plist"
   plutil -insert CFBundleDocumentTypes -json '[{"CFBundleTypeName":"Swift Source","CFBundleTypeRole":"Viewer","CFBundleTypeExtensions":["swift"],"LSItemContentTypes":["public.swift-source"],"NSDocumentClass":"LocalTextDocument"}]' "$app/Info.plist"
 fi
 flags=(-target arm64-apple-macos14.0 -fobjc-arc -framework AppKit -framework Foundation -Wl,-headerpad_max_install_names)
-xcrun --sdk macosx clang "${flags[@]}" launch/Main.m -o work/launcher/MacProbe-mac
+xcrun --sdk macosx clang "${flags[@]}" "$launcher" -o work/launcher/MacProbe-mac
 xcrun --sdk macosx clang "${flags[@]}" -dynamiclib -install_name @rpath/StudioKit.framework/StudioKit "$source" -o work/kit/MacProbe-mac
 for dir in launcher kit; do
   root=work/$dir
@@ -72,6 +86,7 @@ codesign -fs - "$app"
 codesign --verify --deep --strict "$app"
 if [[ "$sdk" = iphoneos ]]; then
   name=StudioEntry
+  if [[ "$experiment" == sheet ]]; then name=StudioSheets; fi
   if [[ "$experiment" == menu ]]; then name=StudioMenu; fi
   if [[ "$experiment" == doc ]]; then name=StudioDocument; fi
   (cd work/$experiment-iphoneos && zip -qry "../../out/$name-resign.ipa" Payload)
