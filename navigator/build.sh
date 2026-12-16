@@ -6,7 +6,24 @@ xcodebuild -version | tee out/host.txt
 ruby native/pulse.rb
 python3 editor/host.py work/Host.m
 cat work/Host.m launch/DocumentShim.m cocoa/Views.m navigator/Table.m > work/Combined.m
-xcrun --sdk macosx clang -fobjc-arc -target arm64-apple-macos14.0 -Wl,-headerpad_max_install_names -framework AppKit -framework Foundation navigator/Browser.m editor/Project.m -o work/MacProbe-mac
+name=navigator
+title="Studio Navigator"
+product=StudioNavigator
+define=-DORCHID_NAVIGATOR
+if [[ "${ORCHID_RICH:-0}" == 1 ]]; then
+    name=rich
+    title="Studio Text"
+    product=StudioText
+    define=-DORCHID_RICH
+    cat >> work/Combined.m <<'END'
+@implementation NSTextView (StudioStorage)
+- (NSTextStorage *)textStorage {return self.view.textStorage;}
+- (NSLayoutManager *)layoutManager {return self.view.layoutManager;}
+- (NSTextContainer *)textContainer {return self.view.textContainer;}
+@end
+END
+fi
+xcrun --sdk macosx clang "$define" -fobjc-arc -target arm64-apple-macos14.0 -Wl,-headerpad_max_install_names -framework AppKit -framework Foundation navigator/Browser.m editor/Project.m -o work/MacProbe-mac
 nm -um work/MacProbe-mac > out/imports.txt
 grep 'from AppKit' out/imports.txt
 otool -L work/MacProbe-mac > out/desktop-loads.txt
@@ -24,9 +41,14 @@ PY
 # Forward only shared, public TextKit names used in the actual macOS client.
 python3 - <<'PY'
 from pathlib import Path
-import re
+import re,os
 base={'_NSFontAttributeName','_NSForegroundColorAttributeName','_NSParagraphStyleAttributeName'}
 base.update('_OBJC_CLASS_$_'+n for n in ('NSTextContainer','NSLayoutManager','NSTextStorage','NSMutableParagraphStyle'))
+if os.environ.get('ORCHID_RICH')=='1':
+    base.update('_OBJC_CLASS_$_'+n for n in ('NSParagraphStyle','NSTextTab','NSTextList','NSTextAttachment','NSShadow'))
+    base.update('_OBJC_METACLASS_$_'+n for n in ('NSLayoutManager','NSTextStorage'))
+    base.update('_NS'+n+'AttributeName' for n in ('UnderlineStyle','UnderlineColor','Obliqueness','BaselineOffset','Shadow','BackgroundColor','Link','Attachment'))
+    base.update(('_NSDocumentTypeDocumentAttribute','_NSRTFTextDocumentType','_NSTextListMarkerDisc'))
 used=set(re.findall(r'(\S+) \(from AppKit\)',Path('out/imports.txt').read_text()))
 names=sorted(base & used)
 assert len(names)>=6,names
@@ -43,11 +65,11 @@ for sdk in iphonesimulator iphoneos; do
     root=$(xcrun --sdk "$sdk" --show-sdk-path)
     python3 scripts/layout.py "$app" "$sdk"
     cp -R work/Pulse "$app/"
-    plutil -replace CFBundleIdentifier -string org.localtest.macprobe.navigator "$app/Info.plist"
-    plutil -replace CFBundleDisplayName -string "Studio Navigator" "$app/Info.plist"
+    plutil -replace CFBundleIdentifier -string "org.localtest.macprobe.$name" "$app/Info.plist"
+    plutil -replace CFBundleDisplayName -string "$title" "$app/Info.plist"
     plutil -insert UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' "$app/Info.plist"
     plutil -replace UIRequiresFullScreen -bool false "$app/Info.plist"
-    plutil -replace CFBundleIdentifier -string org.localtest.macprobe.navigator.appkitshim "$fw/Info.plist"
+    plutil -replace CFBundleIdentifier -string "org.localtest.macprobe.$name.appkitshim" "$fw/Info.plist"
     python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
     python3 scripts/paths.py "$app/MacProbe"
     chmod +x "$app/MacProbe"
@@ -74,5 +96,5 @@ for sdk in iphonesimulator iphoneos; do
     codesign --verify --deep --strict "$app"
     cp "$app/MacProbe" "out/$sdk-MacProbe"
 done
-(cd work/iphoneos && zip -qry ../../out/StudioNavigator-resign.ipa Payload)
-python3 scripts/compare_signing.py out/StudioNavigator-resign.ipa
+(cd work/iphoneos && zip -qry "../../out/$product-resign.ipa" Payload)
+python3 scripts/compare_signing.py "out/$product-resign.ipa"

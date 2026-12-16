@@ -4,6 +4,9 @@
 static void expect(BOOL ok,NSString *step) {
     if (!ok) { NSLog(@"NAV_FAIL %@",step); exit(15); }
 }
+#ifdef ORCHID_RICH
+#import "RichText.h"
+#endif
 @interface BrowserPane : NSView
 @property(weak) NSView *flexible;
 @property CGFloat top;
@@ -25,6 +28,9 @@ static void expect(BOOL ok,NSString *step) {
 @property(copy) NSString *root;
 @property(copy) NSArray *nodes;
 @property NSInteger expandedCount;
+#ifdef ORCHID_RICH
+@property(strong) StudioChange *change;
+#endif
 @end
 @implementation FileBrowser
 - (NSArray *)children:(NSDictionary *)node { return node?node[@"children"]:self.nodes; }
@@ -63,6 +69,9 @@ static void expect(BOOL ok,NSString *step) {
     NSString *stats=[NSString stringWithFormat:@"%lu lines    ·    %lu bytes    ·    UTF-8",
            (unsigned long)[text componentsSeparatedByString:@"\n"].count,(unsigned long)[text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]];
     self.length.stringValue=stats;
+#ifdef ORCHID_RICH
+    [self.change present:path];
+#endif
     NSLog(@"NAV_SELECTED %@ %@",path,stats);
 }
 - (void)measureText {
@@ -148,6 +157,16 @@ static void expect(BOOL ok,NSString *step) {
     [editor addSubview:self.code];
     editor.flexible=self.code;
     editor.top=148;
+#ifdef ORCHID_RICH
+    [self.length setIdentifier:@"change-status"];
+    self.change=[StudioChange new];
+    self.change.status=self.length;
+    self.change.view=self.code;
+    [self.change attach:editor];
+    editor.top=188;
+    [self.code setFrame:NSMakeRect(0,188,534,490)];
+    richMeasurement();
+#endif
     [rail setNeedsLayout:YES];
     [editor setNeedsLayout:YES];
     [self.window makeKeyAndOrderFront:nil];
@@ -163,6 +182,9 @@ static void expect(BOOL ok,NSString *step) {
     [tree expandItem:group];
     [tree selectRowIndexes:[NSIndexSet indexSetWithIndex:1] byExtendingSelection:NO];
     expect([self.title.stringValue isEqual:@"Water.swift"],@"root selection");
+#ifdef ORCHID_RICH
+    [self.change selfTest];
+#endif
     NSLog(@"NAV_OUTLINE_PASS rows=%ld notifications=%ld file=%@",(long)tree.numberOfRows,(long)self.expandedCount,self.title.stringValue);
     if (mac) [NSApp terminate:nil];
 }

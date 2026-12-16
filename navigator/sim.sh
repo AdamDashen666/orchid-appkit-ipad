@@ -7,7 +7,9 @@ python3 launch/device.py
 id=$(cat work/device.txt)
 xcrun simctl boot "$id"
 xcrun simctl bootstatus "$id" -b
-for name in notext navigator; do
+variant=navigator
+if [[ "${ORCHID_RICH:-0}" == 1 ]]; then variant=rich; fi
+for name in notext "$variant"; do
     app=work/iphonesimulator/Payload/MacProbe.app
     if [[ "$name" == notext ]]; then app=work/NoText.app; fi
     xcrun simctl install "$id" "$app"
@@ -16,6 +18,7 @@ for name in notext navigator; do
     cat "out/$name.log" || true
     xcrun simctl io "$id" screenshot "out/$name.png"
 done
+if [[ "$variant" == rich ]]; then cp out/rich.log out/navigator.log; fi
 if ! grep -q NAV_OUTLINE_PASS out/navigator.log; then
     xcrun simctl spawn "$id" log show --last 2m --style compact --predicate 'process == "MacProbe"' | tail -140 > out/failure.log || true
     tail -30 out/failure.log || true
@@ -25,6 +28,11 @@ grep -q NAV_TEXTKIT_PASS out/navigator.log
 grep -q 'Symbol not found' out/notext.log
 python3 scripts/runtime_log.py out/navigator.log
 sed 's|../editor/EditorUI.swift|../navigator/UI.swift|' editor/project.rb > work/Browser.rb
+if [[ "$variant" == rich ]]; then
+    sed -i '' '/s\["SWIFT_VERSION"\]/a\
+      s["SWIFT_ACTIVE_COMPILATION_CONDITIONS"]="ORCHID_RICH"
+' work/Browser.rb
+fi
 ruby work/Browser.rb
 status=0
 xcodebuild test -project work/EditorChecks.xcodeproj -scheme EditorChecks -destination "platform=iOS Simulator,id=$id" -derivedDataPath work/Derived -parallel-testing-enabled NO -only-testing:OrchidUITests/OutlineUI -resultBundlePath work/Tests.xcresult > out/ui.log 2>&1 || status=$?
@@ -37,7 +45,7 @@ p=Path("work/attachments")
 if (p/"manifest.json").exists():
     for test in json.loads((p/"manifest.json").read_bytes()):
         for item in test.get("attachments",[]):
-            for key in ("Portrait","Controls"):
+            for key in ("Portrait","Controls","Rich-Edit"):
                 if key in item.get("suggestedHumanReadableName",""):
                     shutil.copyfile(p/item["exportedFileName"],"out/"+key+".png")
 PY

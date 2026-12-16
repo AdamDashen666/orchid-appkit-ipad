@@ -1,0 +1,86 @@
+"""Check the extracted Orchid lab release without network access. Run with Python 3.10+."""
+from pathlib import Path
+import argparse,json,hashlib,subprocess,zipfile,sys,shutil,re,struct,plistlib
+sys.dont_write_bytecode=True
+from compare_signing import compare,snapshot
+from check_ipa import require
+from retag import commands
+from windows_replay import text_section,load,rebuild
+
+def hash_file(file):
+    h=hashlib.sha256()
+    with file.open('rb') as f:
+        for block in iter(lambda:f.read(1048576),b''):h.update(block)
+    return h.hexdigest()
+
+def manifest(root):
+    paths=set()
+    for line in (root/'SHA256SUMS.txt').read_text(encoding='utf-8').splitlines():
+        digest,rel=line.split('  ',1)
+        file=root/rel
+        require(re.fullmatch('[a-f0-9]{64}',digest) and root in file.resolve().parents and rel not in paths,'bad manifest entry')
+        require(file.is_file() and hash_file(file)==digest,'hash mismatch '+rel)
+        paths.add(rel)
+    require({'IPA/Orchid-resign.ipa','Compatibility/MacProbe-resign.ipa','Examples/TrailStats-01.wasm'}<=paths,'manifest lacks key products')
+    print('MANIFEST_MATCH',len(paths),'listed files. Validate the outer archive digest separately.')
+
+def instructions(root):
+    with zipfile.ZipFile(root/'Evidence/Conversion/Orchid-mac.zip') as z:
+        mac=z.read('Orchid.app/Contents/MacOS/Orchid')
+    with zipfile.ZipFile(root/'IPA/Orchid-resign.ipa') as z:
+        ios=z.read('Payload/Orchid.app/Orchid')
+        info=plistlib.loads(z.read('Payload/Orchid.app/Info.plist'))
+    def platform(b):
+        x,=[pos for c,pos,n in commands(b) if c==0x32]
+        return x,struct.unpack_from('<III',b,x+8)
+    src,old=platform(mac)
+    dest,new=platform(ios)
+    require(old[0]==1 and new[0:2]==(2,17<<16),'unexpected Mach-O platforms')
+    locally=bytearray(mac)
+    struct.pack_into('<III',locally,src+8,*new)
+    rebuilt=rebuild(locally)
+    require(load(rebuilt)==load(ios),'unexpected dylib load commands')
+    code=text_section(mac)
+    require(code and code==text_section(ios)==text_section(rebuilt),'unexpected __text')
+    print('ORCHID_TEXT_AND_LOADS_MATCH',info['CFBundleShortVersionString'],info['CFBundleVersion'],len(code),hashlib.sha256(code).hexdigest())
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('folder',nargs='?',type=Path,default=Path(__file__).resolve().parents[1])
+    p.add_argument('--wasi',action='store_true',help='use Node to replay the pinned trusted sample')
+    p.add_argument('--emulate',action='store_true',help='also run isolated ARM64 arithmetic via Unicorn')
+    opts=p.parse_args()
+    root=opts.folder.resolve()
+    manifest(root)
+    if not __debug__:raise RuntimeError('Run without Python optimization so test assertions are enabled')
+    sys.path.insert(0,str(root/'Tools'))
+    from windows_pair import check
+    from verify_host import inspect
+    from retest import check as retest
+    main=root/'Evidence/Simulator/26.2'
+    retest(main)
+    for folder in sorted(main.parent.iterdir()):
+        if folder.is_dir() and folder!=main:retest(folder,main)
+    for folder in sorted((root/'Evidence/Stock-Xcode').glob('*/ide.json')):
+        gui='guiBuild' in json.loads(folder.read_bytes())
+        report=inspect(folder.parent,gui)
+        print('HOST_IDE_EVIDENCE',report['version'],'Product Build',gui,'CLI',report['cli'])
+    instructions(root)
+    apps=sorted((root/'IPA').glob('*-resign.ipa'))+sorted((root/'Compatibility').glob('*-resign.ipa'))
+    signed={}
+    for file in apps:
+        signed[file.name]=snapshot(file)
+    for name,base in [('Orchard-01','Orchard'),('Orchard-02','Orchard'),('Orchard-03','Updated'),('Pulse-01','Pulse')]:
+        compare(snapshot(root/'Examples'/(name+'.ipa'),editor_export=True),signed[base+'-resign.ipa'])
+    check(root/'Windows/Products',root/'Windows/Mac-tests',emulate=opts.emulate,read_only=True)
+    for f in (root/'Source').glob('*.zip'):
+        with zipfile.ZipFile(f) as archive:
+            require(archive.testzip() is None and re.fullmatch(b'[a-f0-9]{40}',archive.comment),'broken source archive')
+            print('SOURCE_ARCHIVE',f.name,archive.comment.decode())
+    if opts.wasi:
+        require(shutil.which('node'),'Node required for --wasi')
+        subprocess.run(['node',root/'Tools/replay.mjs',root/'Examples',
+            '4016509c6776ad883abd9c31160cbca6bdccb8b0c807b61e78f21a1be95b6114'],check=True)
+    print('RELEASE_CHECK_PASS',len(apps),'lab bundles plus four Windows applications. Physical iPad and Apple trust not tested.')
+
+if __name__=='__main__':main()

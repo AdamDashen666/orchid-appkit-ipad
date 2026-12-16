@@ -4,7 +4,7 @@ import json,hashlib,sys,zipfile,os
 from check_export import check_export,require,text_section
 from compare_signing import snapshot,compare
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-def check(root,host=None,emulate=False,original=None,identical=False):
+def check(root,host=None,emulate=False,original=None,identical=False,read_only=False):
     keys=['OrchardC','OrchardSwift','PulseSwift','Updated']
     observations=[]
     device={}
@@ -46,7 +46,10 @@ def check(root,host=None,emulate=False,original=None,identical=False):
         for name in keys:
             rows=[item for item in observations if item['case']==name]
             require(len(rows)==3 and all(t['cases']==rows[0]['cases'] for t in rows),'arithmetic differs by target')
-        (root/'arm64-math.json').write_text(json.dumps(observations,indent=2)+'\n',encoding='utf-8')
+        if read_only:
+            require(json.loads((root/'arm64-math.json').read_bytes())==observations,'arithmetic record mismatch')
+        else:
+            (root/'arm64-math.json').write_text(json.dumps(observations,indent=2)+'\n',encoding='utf-8')
         print('WINDOWS_LEAF_PASS',sum(len(row['cases']) for row in observations),'pure arithmetic cases')
     if host:
         checks={'OrchardC':'ORCHARD_INTERACTION_PASS org.localtest.orchidchild 42 49 42 35 42',

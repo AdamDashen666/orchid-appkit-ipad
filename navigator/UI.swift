@@ -1,7 +1,11 @@
 import XCTest
 final class OutlineUI: XCTestCase {
     func testOutlineInBothOrientations() {
+        #if ORCHID_RICH
+        let app = XCUIApplication(bundleIdentifier:"org.localtest.macprobe.rich")
+        #else
         let app = XCUIApplication(bundleIdentifier:"org.localtest.macprobe.navigator")
+        #endif
         continueAfterFailure=false
         app.launch()
         func row(_ value:String) -> XCUIElement {app.cells[value].firstMatch}
@@ -27,6 +31,18 @@ final class OutlineUI: XCTestCase {
         let source=app.textViews["source"]
         XCTAssertGreaterThan(source.frame.height,screen.height*0.69)
         XCTAssertFalse(row("Excluded.swift").exists)
+        #if ORCHID_RICH
+        app.buttons["locate"].tap()
+        XCTAssertTrue(app.staticTexts["change-status"].label.contains("250 mL"))
+        app.buttons["update"].tap()
+        expectText("let milliliters = 375")
+        XCTAssertTrue(app.staticTexts["change-status"].label.contains("375 mL"))
+        app.buttons["undo"].tap()
+        expectText("let milliliters = 250")
+        app.buttons["redo"].tap()
+        expectText("let milliliters = 375")
+        save("Rich-Edit")
+        #endif
         row("Support").tap()
         XCTAssertFalse(row("Canvas.swift").exists)
         row("Support").tap()
@@ -48,6 +64,11 @@ final class OutlineUI: XCTestCase {
         save("Controls")
         print("NAV_ROTATION_PASS",screen,app.frame,source.frame)
         row("Water.swift").tap()
+        #if ORCHID_RICH
+        expectText("let milliliters = 375")
+        app.buttons["undo"].tap()
+        print("RICH_CONTROL_PASS 250 375 250 375 returned 375 undo")
+        #endif
         expectText("let milliliters = 250")
         print("NAV_INTERACTION_PASS Water Support Canvas Sources Progress Controls Water")
     }
