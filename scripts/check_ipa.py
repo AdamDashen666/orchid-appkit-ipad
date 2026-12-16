@@ -37,7 +37,7 @@ def parse_signature(buf,off,length):
     ent=read_slots(slots)
     return ent, bool(flags&2),len(slots.get(0x10000,b""))>8,pages
 def inspect(buf,main,component="shim"):
-    paths=[]; rpaths=[];platform=None;sig=None
+    paths=[]; rpaths=[];ids=[];platform=None;sig=None
     for c,x,l in commands(buf):
         if c==0x32:
             require(platform is None and l>=24,"invalid or duplicate platform command")
@@ -49,11 +49,21 @@ def inspect(buf,main,component="shim"):
             pos=struct.unpack_from("<I",buf,x+8)[0]
             path=buf[x+pos:x+l].split(b"\0")[0].decode()
             (rpaths if c==0x8000001c else paths).append(path)
+            if c==13:ids.append(path)
     require(platform==2 and minimum==version("16.0" if component=="OrcCC" else "17.0"),"unexpected platform or minimum OS")
     if component=="shim":
         require("@rpath/AppKitShim.framework/AppKitShim" in paths,"shim name mismatch")
     elif component in ("OrchidNative","OrcCC"):
         require("@rpath/OrcCC.framework/OrcCC" in paths,"native engine name mismatch")
+    elif component=="OrchidCheck":
+        require(main and not ids,"diagnostic executable expected")
+        for name in ("UIKit","Foundation"):
+            require("/System/Library/Frameworks/"+name+".framework/"+name in paths,"missing "+name)
+        require(not any(p.startswith("@") for p in paths),"the test frameworks must be loaded on demand")
+    elif component in ("OrchidOne","OrchidTwo"):
+        expected="@rpath/"+component+".framework/"+component
+        require(not main and ids==[expected],"unexpected test framework install name")
+        require([p for p in paths if p.startswith("@")]==ids,"unexpected test framework link")
     elif component in ("Orchard","Pulse"):
         require("/System/Library/Frameworks/UIKit.framework/UIKit" in paths,"missing UIKit")
         require(not any(p.startswith("@") for p in paths),"unexpected child dependency")
@@ -103,6 +113,12 @@ def check(file,signed):
         require(sum(i.file_size for i in z.infolist())<440000000 and z.testzip() is None,"oversized or corrupt probe")
         root,=[n[:-10] for n in names if n.startswith("Payload/") and n.count("/")==2 and n.endswith(".app/Info.plist")]
         info=plistlib.loads(z.read(root+"Info.plist"))
+        if info["CFBundleExecutable"]=="OrchidCheck":
+            from compare_signing import snapshot
+            app,one,two=snapshot(file,signed)
+            require(not one["ent"] and not two["ent"],"unexpected nested entitlements")
+            print("Checked diagnostic and both local test frameworks. Signer trust and execution untested.")
+            return
         require(info["CFBundleExecutable"] in ("MacProbe","Orchid") and 2 in info["UIDeviceFamily"],"unexpected app")
         print("Bundle ID",info["CFBundleIdentifier"])
         fw=root+"Frameworks/AppKitShim.framework/"

@@ -5,8 +5,8 @@ This is a hint for the next test, not device verification.
 from pathlib import Path
 import argparse,json,re,sys
 LIMIT=16*1024*1024
-APPS={'MacProbe','Orchid','Orchard','Pulse','OrchidNative','Xcode'}
-LIBS=['AppKitShim','OrcCC','StudioKit','AppKit','ServiceManagement','IDEKit','Swift','WebKit','UIKit']
+APPS={'MacProbe','Orchid','Orchard','Pulse','OrchidNative','OrchidCheck','Xcode'}
+LIBS=['OrchidOne','OrchidTwo','AppKitShim','OrcCC','StudioKit','AppKit','ServiceManagement','IDEKit','Swift','WebKit','UIKit']
 HINTS={
  'extension_prefix':'检查主应用与扩展的标识符。此类拒绝发生在启动前。Orchid 原包没有应用扩展。',
  'platform':'核对 Mach-O 的目标平台。实机需使用 iPhoneOS 设备包，模拟器构件不能用于真机。',
