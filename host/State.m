@@ -4,6 +4,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <CoreGraphics/CoreGraphics.h>
 #include <unistd.h>
+#import "Panel.h"
 static NSArray *observe(pid_t pid) {
     NSArray *windows=CFBridgingRelease(CGWindowListCopyWindowInfo(kCGWindowListOptionAll,kCGNullWindowID));
     NSMutableArray *records=[NSMutableArray array];
@@ -44,31 +45,8 @@ int main(int argc,char **argv) { @autoreleasepool {
     }
     NSRunningApplication *app=[NSRunningApplication runningApplicationWithProcessIdentifier:pid];
     BOOL ax=AXIsProcessTrusted();
-    NSMutableArray *controls=[NSMutableArray array];
-    if (ax && !window && [app.bundleIdentifier isEqual:@"com.apple.dt.Xcode"]) {
-        AXUIElementRef target=AXUIElementCreateApplication(pid);
-        CFTypeRef main=NULL;
-        if (AXUIElementCopyAttributeValue(target,kAXFocusedWindowAttribute,&main)==kAXErrorSuccess && main) {
-            CFTypeRef list=NULL;
-            if (AXUIElementCopyAttributeValue(main,kAXChildrenAttribute,&list)==kAXErrorSuccess && list) {
-                for (id child in (__bridge NSArray *)list) {
-                    AXUIElementRef el=(__bridge AXUIElementRef)child;
-                    CFTypeRef role=NULL,button=NULL;
-                    AXUIElementCopyAttributeValue(el,kAXRoleAttribute,&role);
-                    if (role && [(__bridge id)role isEqual:@"AXButton"]) {
-                        AXUIElementCopyAttributeValue(el,kAXTitleAttribute,&button);
-                        if (button && [(__bridge NSString *)button length]<50) [controls addObject:(__bridge NSString *)button];
-                        if (button) CFRelease(button);
-                    }
-                    if (role) CFRelease(role);
-                }
-                CFRelease(list);
-            }
-            CFRelease(main);
-        }
-        CFRelease(target);
-    }
-    NSDictionary *object=@{@"active":@(app.active),@"started":@(app.finishedLaunching),@"hidden":@(app.hidden),@"ax":@(ax),@"buttons":controls,
+    NSDictionary *controls=window?@{}:classifyPanel(pid);
+    NSDictionary *object=@{@"active":@(app.active),@"started":@(app.finishedLaunching),@"hidden":@(app.hidden),@"ax":@(ax),@"panel":controls,
         @"policy":@(app.activationPolicy),@"control":@(window!=nil),@"windowList":observe(pid)};
     NSData *data=[NSJSONSerialization dataWithJSONObject:object options:0 error:nil];
     fwrite(data.bytes,1,data.length,stdout);
