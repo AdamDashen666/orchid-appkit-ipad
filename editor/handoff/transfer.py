@@ -148,7 +148,7 @@ def main():
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=500)
         for app in [origin,client]:install_own(device,app)
         rc=runui(device,'HandoffUI',True,['Owner','No-browser','Source-browser','Source-opened','Source-edited',
-                'Menu-state','Menu-Failure','Before-edit','Project-browser','Project-opened','Project-built','Source-reopened','Failure','Files-failure','Files-local'])
+                'Output-state','Menu-state','Menu-Failure','Before-edit','Project-browser','Project-opened','Project-built','Source-reopened','Failure','Files-failure','Files-local'])
         log=run('xcrun','simctl','spawn',device,'log','show','--style','compact','--last','25m','--predicate',
                 'process == "Orchid" AND eventMessage BEGINSWITH "ORCHID"',timeout=170)
         (out/'events.log').write_text(log.stdout)

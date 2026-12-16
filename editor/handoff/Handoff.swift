@@ -38,9 +38,26 @@
         func closeOutput() {
             let button=app.buttons["dismiss"].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout:8) && button.isHittable)
+            let height=editor.frame.height
+            func collapsed()->Bool {
+                if !button.exists {return true}
+                return !button.isHittable && editor.frame.height>height+25
+            }
             button.tap()
-            let gone=NSPredicate(format:"exists == false")
-            XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:gone,object:button)],timeout:12),.completed)
+            for _ in 0..<6 {
+                sleep(1)
+                if collapsed() {return}
+            }
+            capture("Output-state")
+            print("OUTPUT_STATE",height,editor.frame,button.frame)
+            if button.exists && button.isHittable && editor.frame.height<=height+2 {
+                button.coordinate(withNormalizedOffset:CGVector(dx:0.45,dy:0.48)).tap()
+                for _ in 0..<6 {
+                    sleep(1)
+                    if collapsed() {return}
+                }
+            }
+            XCTAssertTrue(collapsed(),app.debugDescription)
         }
         closeOutput()
         capture("Before-edit")

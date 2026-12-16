@@ -60,9 +60,16 @@ final class FilesUI: XCTestCase {
         var tried:[String:Int]=[:]
         func enter(_ cell:XCUIElement,_ key:String) -> Bool {
             let expand=cell.buttons["DisclosureTriangle"].firstMatch
-            if cell.frame.height < 105 && expand.exists && expand.isHittable && tried["row-"+key]==nil {
-                print("FILES_EXPAND",key,expand.frame)
-                expand.tap()
+            if cell.frame.height < 105 && expand.exists && tried["row-"+key]==nil {
+                let rect=expand.frame
+                let appRect=app.frame
+                guard rect.width>5 && rect.height>5 && cell.frame.contains(rect) && appRect.contains(rect) else {return false}
+                print("FILES_EXPAND",key,rect,expand.isHittable)
+                if expand.isHittable {expand.tap()}
+                else {
+                    let top=app.coordinate(withNormalizedOffset:.zero)
+                    top.withOffset(CGVector(dx:rect.midX-appRect.minX,dy:rect.midY-appRect.minY)).tap()
+                }
                 sleep(2)
                 capture("Files-branch-"+key)
                 tried["row-"+key]=1
@@ -99,6 +106,17 @@ final class FilesUI: XCTestCase {
                 let label=cell.staticTexts.firstMatch
                 guard label.exists && label.isHittable else {return false}
                 label.doubleTap()
+            case 5:
+                // On a slow File Provider the folder can still be present
+                // after row selection. Use its own context menu if available.
+                guard cell.exists && cell.isHittable else {return false}
+                cell.press(forDuration:1.0)
+                sleep(2)
+                capture("Files-context")
+                print("FILES_CONTEXT",app.debugDescription)
+                let open=app.buttons["Open"].firstMatch
+                guard open.exists && open.isHittable && open.isEnabled else {return false}
+                open.tap()
             default:return false
             }
             tried[key,default:0] += 1
