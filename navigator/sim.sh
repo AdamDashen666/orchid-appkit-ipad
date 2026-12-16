@@ -37,9 +37,10 @@ p=Path("work/attachments")
 if (p/"manifest.json").exists():
     for test in json.loads((p/"manifest.json").read_bytes()):
         for item in test.get("attachments",[]):
-            for key in ("Navigator","Controls"):
+            for key in ("Portrait","Controls"):
                 if key in item.get("suggestedHumanReadableName",""):
                     shutil.copyfile(p/item["exportedFileName"],"out/"+key+".png")
 PY
 test "$status" -eq 0
 grep -q NAV_INTERACTION_PASS out/ui.log
+grep -q NAV_ROTATION_PASS out/ui.log

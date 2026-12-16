@@ -4,6 +4,19 @@
 static void expect(BOOL ok,NSString *step) {
     if (!ok) { NSLog(@"NAV_FAIL %@",step); exit(15); }
 }
+@interface BrowserPane : NSView
+@property(weak) NSView *flexible;
+@property CGFloat top;
+@end
+@implementation BrowserPane
+- (BOOL)isFlipped {return YES;}
+- (void)layout {
+    [super layout];
+    if (!self.flexible) return;
+    CGFloat inset=self.top<135?10:0;
+    self.flexible.frame=NSMakeRect(inset,self.top,MAX(1,self.bounds.size.width-2*inset),MAX(1,self.bounds.size.height-self.top));
+}
+@end
 @interface FileBrowser : NSObject <NSApplicationDelegate,NSOutlineViewDelegate,NSOutlineViewDataSource>
 @property(strong) NSWindow *window;
 @property(strong) NSOutlineView *tree;
@@ -45,6 +58,8 @@ static void expect(BOOL ok,NSString *step) {
     self.title.stringValue=path.lastPathComponent;
     self.breadcrumb.stringValue=[@"Pulse  /  " stringByAppendingString:[path.stringByDeletingLastPathComponent stringByReplacingOccurrencesOfString:@"/" withString:@"  /  "]];
     self.code.string=text;
+    [self.code setSelectedRange:NSMakeRange(0,0)];
+    [self.code scrollRangeToVisible:NSMakeRange(0,0)];
     NSString *stats=[NSString stringWithFormat:@"%lu lines    ·    %lu bytes    ·    UTF-8",
            (unsigned long)[text componentsSeparatedByString:@"\n"].count,(unsigned long)[text lengthOfBytesUsingEncoding:NSUTF8StringEncoding]];
     self.length.stringValue=stats;
@@ -102,8 +117,8 @@ static void expect(BOOL ok,NSString *step) {
     self.window.title=@"Studio Navigator";
     NSSplitView *split=[[NSSplitView alloc] initWithFrame:NSMakeRect(0,0,880,716)];
     split.vertical=YES;
-    NSView *rail=[[NSView alloc] initWithFrame:NSMakeRect(0,0,266,716)];
-    NSView *editor=[[NSView alloc] initWithFrame:NSMakeRect(0,0,613,716)];
+    BrowserPane *rail=[[BrowserPane alloc] initWithFrame:NSMakeRect(0,0,266,716)];
+    BrowserPane *editor=[[BrowserPane alloc] initWithFrame:NSMakeRect(0,0,613,716)];
     [split addArrangedSubview:rail];
     [split addArrangedSubview:editor];
     self.window.contentView=split;
@@ -123,12 +138,18 @@ static void expect(BOOL ok,NSString *step) {
     tree.dataSource=self;
     tree.delegate=self;
     [rail addSubview:tree];
+    rail.flexible=tree;
+    rail.top=119;
     self.breadcrumb=[self label:@"" at:NSMakeRect(22,23,460,29) size:14 strong:NO parent:editor];
     self.title=[self label:@"" at:NSMakeRect(22,53,465,44) size:26 strong:YES parent:editor];
     self.length=[self label:@"" at:NSMakeRect(22,100,476,28) size:14 strong:NO parent:editor];
     self.code=[[NSTextView alloc] initWithFrame:NSMakeRect(0,148,534,528)];
     self.code.editable=NO;
     [editor addSubview:self.code];
+    editor.flexible=self.code;
+    editor.top=148;
+    [rail setNeedsLayout:YES];
+    [editor setNeedsLayout:YES];
     [self.window makeKeyAndOrderFront:nil];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(willExpand:) name:NSOutlineViewItemDidExpandNotification object:tree];
     [tree reloadData];

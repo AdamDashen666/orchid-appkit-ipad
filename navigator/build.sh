@@ -45,6 +45,8 @@ for sdk in iphonesimulator iphoneos; do
     cp -R work/Pulse "$app/"
     plutil -replace CFBundleIdentifier -string org.localtest.macprobe.navigator "$app/Info.plist"
     plutil -replace CFBundleDisplayName -string "Studio Navigator" "$app/Info.plist"
+    plutil -insert UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationPortraitUpsideDown","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' "$app/Info.plist"
+    plutil -insert UIRequiresFullScreen -bool false "$app/Info.plist"
     plutil -replace CFBundleIdentifier -string org.localtest.macprobe.navigator.appkitshim "$fw/Info.plist"
     python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
     python3 scripts/paths.py "$app/MacProbe"

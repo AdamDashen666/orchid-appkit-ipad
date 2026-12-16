@@ -20,7 +20,11 @@ final class OutlineUI: XCTestCase {
         }
         XCTAssertTrue(row("Water.swift").waitForExistence(timeout:10))
         expectText("let milliliters = 250")
-        save("Navigator")
+        save("Portrait")
+        let screen=app.frame
+        XCTAssertGreaterThan(screen.height,screen.width)
+        let source=app.textViews["source"]
+        XCTAssertGreaterThan(source.frame.height,screen.height*0.69)
         XCTAssertFalse(row("Excluded.swift").exists)
         row("Support").tap()
         XCTAssertFalse(row("Canvas.swift").exists)
@@ -33,9 +37,15 @@ final class OutlineUI: XCTestCase {
         row("Progress.c").tap()
         expectText("pulse_percent")
         XCUIDevice.shared.orientation = .landscapeLeft
+        let landscape=XCTNSPredicateExpectation(predicate:NSPredicate { _,_ in
+            let bounds=app.frame
+            return bounds.width>bounds.height && source.frame.width>bounds.width*0.60
+        },object:app)
+        XCTAssertEqual(XCTWaiter.wait(for:[landscape],timeout:15),.completed)
         row("Controls.m").tap()
         expectText("UIApplicationMain")
         save("Controls")
+        print("NAV_ROTATION_PASS",screen,app.frame,source.frame)
         row("Water.swift").tap()
         expectText("let milliliters = 250")
         print("NAV_INTERACTION_PASS Water Support Canvas Sources Progress Controls Water")
