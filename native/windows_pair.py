@@ -4,7 +4,7 @@ import json,hashlib,sys,zipfile,os
 from check_export import check_export,require,text_section
 from compare_signing import snapshot,compare
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()
-def check(root,host=None,emulate=False,original=None):
+def check(root,host=None,emulate=False,original=None,identical=False):
     keys=['OrchardC','OrchardSwift','PulseSwift','Updated']
     observations=[]
     device={}
@@ -32,6 +32,9 @@ def check(root,host=None,emulate=False,original=None):
                 local,=[item for item in baseline if item['case']==name]
                 require(row['inputs']==local['inputs'],'independent build has different input sources')
                 print('WINDOWS_COMPARISON',sub,name,'textEqual',row['text']==local['text'],'archiveEqual',row['raw']==local['raw'])
+                if identical:
+                    require(row==local and digest(original/sub/raw.name)==digest(raw),'raw archive or metadata differs')
+                    if not sim:require(digest(original/sub/sealed.name)==digest(sealed),'bundle signing changed between builds')
             if emulate:
                 import arm64_math as arm
                 for pkg in ([raw] if sim else [raw,sealed]):
@@ -71,5 +74,7 @@ if __name__=='__main__':
     p.add_argument('--mac',type=Path)
     p.add_argument('--emulate',action='store_true')
     p.add_argument('--original',type=Path)
+    p.add_argument('--identical',action='store_true')
     a=p.parse_args()
-    check(a.root,a.mac,a.emulate,a.original)
+    if a.identical and not a.original:p.error('--identical needs --original')
+    check(a.root,a.mac,a.emulate,a.original,a.identical)

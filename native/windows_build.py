@@ -9,9 +9,9 @@ from compare_signing import snapshot,compare
 from check_ipa import require
 from retag import commands
 
-def run(*args):
+def run(*args,cwd=None):
     print('+',*(Path(a).name if Path(a).is_absolute() else a for a in map(str,args)),flush=True)
-    subprocess.run([str(a) for a in args],check=True,timeout=200)
+    subprocess.run([str(a) for a in args],check=True,timeout=200,cwd=cwd)
 
 def package(bundle,output):
     with zipfile.ZipFile(output,'w',compression=zipfile.ZIP_DEFLATED) as archive:
@@ -83,10 +83,12 @@ def main():
             compiled.append(obj)
         libs=['-L'+str(sdk/target)]
         if swift:libs+=['-L'+str(modules/swift_target),'-lswiftCore']
-        lld=[args.lld]
+        lld=[args.lld.resolve() if args.lld.is_file() else args.lld]
         if 'ld64' not in args.lld.name.lower():lld+=['-flavor','darwin']
         run(*lld,'-arch','arm64','-platform_version','ios-simulator' if sim else 'ios','17.0','17.0',*compiled,*libs,
-            '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',binary,'-adhoc_codesign')
+            '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',product,'-adhoc_codesign',cwd=bundle)
+        # The Darwin linker on Windows otherwise uses a full output path as its signature name.
+        require(str(base).encode() not in binary.read_bytes(),'unexpected build path inside signed executable')
         info=plistlib.loads((sdk/target/'Child.plist').read_bytes())
         info.update(CFBundleName=product,CFBundleDisplayName=product,CFBundleExecutable=product,
                     CFBundleIdentifier='org.localtest.orchidchild'+('' if product=='Orchard' else '.'+product.lower()))

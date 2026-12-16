@@ -25,6 +25,8 @@ jobs:
         run: |
           rustc --version
           ./native/windows.ps1 -Fetch
+          ./native/windows.ps1 -Dest work/second-output
+          python -X utf8 native/windows_pair.py out/windows --original work/second-output --identical
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
