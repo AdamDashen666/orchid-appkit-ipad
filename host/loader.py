@@ -59,9 +59,14 @@ def lookup(path,idx):
         if candidate in idx.names:return candidate
     return None
 
-def read_loads(image):
-    links,search=scan_commands(tool('otool','-arch','arm64','-l',image))
-    require(links,'no arm64 load commands for '+image.name)
+def slice_arch(image):
+    arches=tool('lipo','-archs',image).split()
+    require('arm64' in arches or 'arm64e' in arches,'no ARM64 slice for '+image.name)
+    return 'arm64' if 'arm64' in arches else 'arm64e'
+
+def read_loads(image,arch='arm64'):
+    links,search=scan_commands(tool('otool','-arch',arch,'-l',image))
+    require(links,'no '+arch+' load commands for '+image.name)
     return links,search
 
 def links_test():
@@ -127,7 +132,8 @@ def analyze(app):
         key=image.relative_to(root).as_posix()
         if key in graph:continue
         require(len(graph)<400,'unexpectedly large graph')
-        deps,rpaths=read_loads(image)
+        arch=slice_arch(image)
+        deps,rpaths=read_loads(image,arch)
         dirs=tuple(dict.fromkeys([expand(p,image,exe) for p in rpaths]+list(inherited)))
         internal={}
         outside=[]
@@ -153,7 +159,7 @@ def analyze(app):
                 owners[name].add(None if target else path)
         stats=collections.Counter()
         required=set()
-        for name,sym,isweak in imports(tool('nm','-arch','arm64','-um',image)):
+        for name,sym,isweak in imports(tool('nm','-arch',arch,'-um',image)):
             if name=='AppKit':all_appkit.add(sym)
             if isweak:
                 stats['weakSymbol']+=1
@@ -185,7 +191,7 @@ def analyze(app):
                 absent[name].add(sym)
                 stats['absent']+=1
                 required.add((name,sym))
-        graph[key]=dict(parent=parent,internal=internal,unmatched=sorted(set(outside)),optional=optional,
+        graph[key]=dict(parent=parent,arch=arch,internal=internal,unmatched=sorted(set(outside)),optional=optional,
                         symbolOccurrences=dict(stats),absentPairs=len(required))
         if len(graph)%20==0:print('RESOLVED',len(graph),key,flush=True)
     require(any(p.endswith('/IDEFoundation') for p in graph),'IDEFoundation was not resolved')
@@ -197,6 +203,7 @@ def analyze(app):
                  systemPairs=len(combined),otherProviderPairs=sum(map(len,other.values())),
                  missingPairs=sum(map(len,absent.values())),appkitNames=len(all_appkit),
                  appkitStrongNames=len(strong_appkit),optionalPathNames=len(weak))
+    summary['architectures']=dict(collections.Counter(v['arch'] for v in graph.values()))
     print('APPLE_HOST_LOADER_RESULT',summary,flush=True)
     report=dict(summary=summary,paths=graph,relativeResolutions=found_relative,missingPaths=sorted(missing),
                 unresolvedImportOwners=sorted(uncertain),missingByOwner=per_name(absent),otherByOwner=per_name(other),
