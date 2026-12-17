@@ -7,15 +7,22 @@ from verify_frameworks import LIBRARIES, validate, require
 VERSION='27.3'
 LAUNCHER='MacOS/Xcode'
 PIN='1ca0322a197e928214c13645d6ed53291d10657d502bf69826d009f945061a13'
+IMAGES='9e6f1036592b731013378bc5fc03aa6cfb431e2e3b55d5377473e756ca53cf61'
 
 def reference(root, expected=PIN):
     raw=(root/'closure-27.3.json').read_bytes()
-    require(hashlib.sha256(raw).hexdigest()==expected==PIN, 'unreviewed preflight')
+    require(hashlib.sha256(raw).hexdigest()==expected, 'unreviewed preflight')
     pre=json.loads(raw)
     raw=(root/'loader-27.3.json').read_bytes()
     require(hashlib.sha256(raw).hexdigest()==pre['graph'], 'different graph')
     graph=json.loads(raw)
-    rows={x['key']:x for x in pre['rows'] if x['kind']=='bundle'}
+    # A repeat may have different OS build strings or diagnostics. Pin
+    # every original path, architecture and byte hash independent of those.
+    samples=[x for x in pre['rows'] if x['kind']=='bundle']
+    identity=json.dumps(sorted((x['key'],x['hash'],x['arch']) for x in samples),
+                        ensure_ascii=True,separators=(',',':')).encode()
+    require(hashlib.sha256(identity).hexdigest()==IMAGES,'unreviewed startup images')
+    rows={x['key']:x for x in samples}
     require(pre['version']==graph['summary']['version']==VERSION and LAUNCHER in rows and
             len(rows)==graph['summary']['images']==79 and set(rows)==set(graph['paths']), 'wrong graph')
     for key,row in rows.items():
@@ -30,9 +37,9 @@ def reference(root, expected=PIN):
     return pre['device'], rows[LAUNCHER]['hash'], targets
 
 def check(folder, baseline, earlier=None, output=None):
-    device,launcher,targets=reference(baseline)
     data=json.loads((folder/'read.json').read_bytes())
-    require(data['device']==device and data['reference']==PIN and list(data['originals'])==[VERSION] and
+    device,launcher,targets=reference(baseline,data['reference'])
+    require(data['device']==device and list(data['originals'])==[VERSION] and
             data['originals'][VERSION]['sha']==launcher,'wrong runtime, launcher or reference')
     log=(folder/'read.log').read_text(encoding='utf8').splitlines()
     rows=validate(data,log=log,libraries=list(targets))[3:]

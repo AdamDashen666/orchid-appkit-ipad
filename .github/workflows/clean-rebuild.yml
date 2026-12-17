@@ -1,0 +1,75 @@
+name: Reassemble the editor with the local build script on an independent Mac
+on:
+  workflow_dispatch:
+    inputs:
+      editor_run:
+        type: string
+        required: true
+      ipa_sha256:
+        type: string
+        required: true
+      engine_run:
+        type: string
+        required: true
+      engine_sha256:
+        type: string
+        required: true
+      plan_run:
+        type: string
+        required: true
+      plan_sha256:
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rebuild:
+    runs-on: macos-15
+    timeout-minutes: 58
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Editor-evidence
+          run-id: ${{ inputs.editor_run }}
+          github-token: ${{ github.token }}
+          path: work/test-dist/Evidence/Editor
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Source-build
+          run-id: ${{ inputs.engine_run }}
+          github-token: ${{ github.token }}
+          path: work/engine
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Studio-plan
+          run-id: ${{ inputs.plan_run }}
+          github-token: ${{ github.token }}
+          path: work/service
+      - name: Restore pinned inputs and build a new device IPA
+        shell: bash
+        env:
+          EDITOR_RUN: ${{ inputs.editor_run }}
+          PLAN_RUN: ${{ inputs.plan_run }}
+          ENGINE_RUN: ${{ inputs.engine_run }}
+          ENGINE_SHA: ${{ inputs.engine_sha256 }}
+          PLAN_SHA: ${{ inputs.plan_sha256 }}
+          IPA_SHA: ${{ inputs.ipa_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir out
+          python3 -B scripts/prepare_rebuild_ci.py | tee out/restore.log
+          cd work/rebuilt
+          bash editor/local-build.sh 2>&1 | tee ../../out/rebuild.log
+          bash editor/retest.sh prepare
+          python3 -B editor/verify.py out --binaries-only | tee ../../out/verify.log
+          python3 -B scripts/compare_rebuild.py ../test-dist/IPA/Orchid-resign.ipa out/Orchid-resign.ipa ../../out/rebuild.json | tee ../../out/compare.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Clean-rebuild
+          path: out/
+          retention-days: 7

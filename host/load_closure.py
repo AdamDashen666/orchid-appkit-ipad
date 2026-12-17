@@ -7,7 +7,7 @@ from install import cli, require
 from preflight import WORK, sha, sdk_build
 from sdk_types import app_version, newest
 from verify_frameworks import CONTROLS
-from verify_load_closure import VERSION, LAUNCHER, PIN, reference
+from verify_load_closure import VERSION, LAUNCHER, reference
 from read_frameworks import exercise
 
 def main():
@@ -35,5 +35,5 @@ def main():
     cli('codesign','--verify','--strict',probe)
     require('IOSSIMULATOR' in cli('xcrun','vtool','-show-build',probe),'wrong platform')
     samples=[('control',WORK/name) for name in CONTROLS]+[(VERSION,p) for p in paths]
-    exercise(samples,{VERSION:root/LAUNCHER},probe,list(targets),PIN)
+    exercise(samples,{VERSION:root/LAUNCHER},probe,list(targets),os.environ['CLOSURE_DIGEST'])
 if __name__=='__main__':main()
