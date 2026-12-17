@@ -12,7 +12,7 @@ def stock_hashes(installs):
     require(sorted(digest)==list(VERSIONS),'missing original samples')
     return digest
 
-def inspect(folder,digest,d=None):
+def inspect(folder,digest,d=None,*,matched_abort_stack=False):
     if d is None:d=json.loads((folder/'entry.json').read_bytes())
     log=(folder/'entry.log').read_text(encoding='utf8').splitlines()
     require('(M4)' in d['simulator']['device'] and 'spawn' in (folder/'usage.txt').read_text(encoding='utf8'),'missing simulator input')
@@ -60,7 +60,17 @@ def inspect(folder,digest,d=None):
         require(len(pids)==1 and min(pids)>0,'missing or multiple processes')
         require(all(app['observer']==0 and app['macWindows']==0 and app['macLaunchFinished'] is False for app in obs),'unexpected visible Mac app')
         images={lib for app in obs for lib in app['images']}
-        require({'app/Xcode','app/IDEKit','app/DVTFoundation'}<=images,'missing application images')
+        if matched_abort_stack:
+            # Short-lived processes may only have the main image present at
+            # sampling time. This separate mode requires a matching crash
+            # record with a Mac-only stack. It makes no DVTFoundation claim.
+            require('app/Xcode' in images and len(sample['reports'])==1,'no matched abort report')
+            frame=sample['reports'][0].get('frames',{})
+            require({'IDEKit','Xcode','mac/AppKit'}<=set(frame.get('source',[])) and
+                    'mac/HIServices' in frame.get('triggered',[]) and
+                    {'NSApplicationMain','NSMenu','abort'}<=set(frame.get('api',[])),'incomplete Mac stack')
+        else:
+            require({'app/Xcode','app/IDEKit','app/DVTFoundation'}<=images,'missing application images')
         hostlog=sample['systemLog']['host']
         simlog=sample['systemLog']['sim']
         require(hostlog['status']==simlog['status']==0 and hostlog['events']>0 and simlog['events']==0 and 'assertion' in hostlog['tags'],'log comparison failed')
