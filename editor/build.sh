@@ -6,6 +6,8 @@ mkdir -p "$mac" work/Orchid.app/Contents/Resources
 python3 editor/host.py work/Host.m
 cat cocoa/Views.m navigator/Table.m editor/OpenPanel.m >> work/Host.m
 macsdk=$(xcrun --sdk macosx --show-sdk-path)
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc native/TestConsole.m -framework Foundation -o work/TestConsole
+work/TestConsole | tee out/console-tests.txt
 for name in Workspace Editor Runner Project Collection FileIndex Sidebar Import Selection; do
   xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -c "editor/$name.m" -o "work/$name.o"
 done

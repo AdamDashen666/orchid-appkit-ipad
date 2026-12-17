@@ -1,5 +1,6 @@
 #pragma once
 #import "Build.h"
+#import "Console.h"
 #import "Archive.h"
 #import <TargetConditionals.h>
 #import <mach-o/loader.h>
@@ -70,7 +71,7 @@ static int invokeNative(Tool tool,NSArray<NSString *> *args,NSString *name,NSMut
         NSData *output=[h readDataOfLength:32768];
         [h closeFile];
         NSString *s=[[NSString alloc] initWithData:output encoding:NSUTF8StringEncoding];
-        if (s.length) [log appendString:[s stringByReplacingOccurrencesOfString:dir.stringByDeletingLastPathComponent withString:@"."]];
+        if (s.length) [log appendString:[orchidConsoleText(s) stringByReplacingOccurrencesOfString:dir.stringByDeletingLastPathComponent withString:@"."]];
     }
     return status;
 }

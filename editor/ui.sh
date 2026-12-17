@@ -10,6 +10,8 @@ if [[ "$build" -lt 16 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_LEGACY_REPLAY ORCHID_FLAT_FILES")
 elif [[ "$build" -lt 18 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FLAT_FILES")
+elif [[ "$build" -ge 25 ]]; then
+  conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FILES_PANEL ORCHID_STUDIO_GRAPH ORCHID_COMPONENTS")
 elif [[ "$build" -ge 24 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FILES_PANEL ORCHID_STUDIO_GRAPH")
 elif [[ "$build" -ge 20 ]]; then
@@ -23,7 +25,16 @@ python3 editor/screens.py || true
 xcrun simctl io "$device" screenshot out/after-ui.png
 data=$(xcrun simctl get_app_container "$device" org.localtest.orchideditor data)
 ls -la "$data/Documents"
-xcrun simctl spawn "$device" log show --style compact --last 14m --predicate 'process == "Orchid" AND (eventMessage BEGINSWITH "ORCHID" OR eventMessage CONTAINS "SHIM MISSING")' > out/events.log || true
+if [[ "$build" -ge 25 ]]; then
+  if [[ -f "$data/Documents/Orchid-components-01.json" ]]; then
+    cp "$data/Documents/Orchid-components-01.json" out/components.json
+    python3 scripts/verify_components.py out/components.json --simulator work/iphonesimulator/Payload/Orchid.app --reference out/component-reference.json || status=$?
+  else
+    echo "No component report captured"
+    status=1
+  fi
+fi
+xcrun simctl spawn "$device" log show --style compact --last 55m --predicate 'process == "Orchid" AND (eventMessage BEGINSWITH "ORCHID" OR eventMessage CONTAINS "SHIM MISSING")' > out/events.log || true
 cat out/events.log
 if [[ "$build" -ge 24 ]]; then
   python3 editor/studio_records.py out --capture "$data" --negative || status=$?

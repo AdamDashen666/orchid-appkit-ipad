@@ -59,6 +59,9 @@ def verify(folder,ui=True):
     print("checked",len(new),"dylib loads including weak imports")
     print("IPA SHA256",hashlib.sha256(ipa.read_bytes()).hexdigest())
     if not ui:return
+    if build>=25:
+        from verify_components import replay
+        replay(folder)
     if build>=24:
         from studio_records import check as validate_studio
         require(validate_studio(folder)==(6,10),'incomplete Swift Build audit')

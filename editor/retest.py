@@ -11,6 +11,10 @@ def check(folder,reference=None):
     if size:=os.environ.get('ORCHID_M4_INCHES'):assert size+'-inch' in selected['device']
     if version:=os.environ.get('ORCHID_RUNTIME'):assert version==selected['runtime']
     assert 'ORCHID READY' in read('start.stderr')
+    if 'ORCHID_COMPONENTS_PASS' in read('ui.log') or (reference and (reference/'component-reference.json').exists()):
+        sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
+        from verify_components import replay
+        replay(folder,reference)
     if 'OrchidPlan.framework/OrchidPlan' in read('simulator-sha256.txt'):
         from studio_records import check as verify_studio
         print('STUDIO_REPLAY',verify_studio(folder))

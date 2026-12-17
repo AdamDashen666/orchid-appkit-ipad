@@ -58,7 +58,7 @@ static NSData *buildFor(AvailableTools t,BOOL sim,NSString *base,NSArray<NSStrin
            perform:(int32_t (^)(NSString *))perform completion:(void (^)(BOOL,NSString *))completion;
 @end
 
-static BOOL plannedBuild(AvailableTools tools,NSString *base,NSArray<NSString *> *paths,NSString *product,NSMutableString *log) {
+static Class<OrchidPlanning> serviceClass(void) {
     static dispatch_once_t once;
     static Class<OrchidPlanning> planner;
     dispatch_once(&once,^{
@@ -68,6 +68,12 @@ static BOOL plannedBuild(AvailableTools tools,NSString *base,NSArray<NSString *>
             if ([service respondsToSelector:@selector(runProduct:paths:root:perform:completion:)]) planner=service;
         }
     });
+    return planner;
+}
+#import "ComponentCheck.h"
+
+static BOOL plannedBuild(AvailableTools tools,NSString *base,NSArray<NSString *> *paths,NSString *product,NSMutableString *log) {
+    Class<OrchidPlanning> planner=serviceClass();
     if (!planner) {
         [log appendString:@"未能载入 Swift Build，请检查 OrchidPlan.framework 的签名。\n"];
         return NO;

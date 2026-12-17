@@ -139,6 +139,11 @@ static void fireAction(id target, SEL sel, id sender) {
     self.hostView.accessibilityIdentifier=nil;
     self.label.accessibilityIdentifier=role;
     BOOL brand=[role isEqual:@"brand"], file=[role isEqual:@"file"];
+    if (file) {
+        self.label.adjustsFontSizeToFitWidth=YES;
+        self.label.minimumScaleFactor=0.79;
+        self.label.lineBreakMode=NSLineBreakByTruncatingMiddle;
+    }
     self.label.font=[UIFont systemFontOfSize:brand?25:file?16:13 weight:brand?UIFontWeightBold:file?UIFontWeightSemibold:UIFontWeightMedium];
     self.label.textColor=brand?rgb(0x5D46CE):file?rgb(0x222637):rgb(0x636E87);
     if ([role isEqual:@"metrics"]) { self.label.textAlignment=NSTextAlignmentRight; self.label.font=[UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular]; }

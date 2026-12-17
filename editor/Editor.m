@@ -95,6 +95,10 @@ static BOOL desktopSmoke(void) {
     [toolsMenu addItemWithTitle:@"工具 ▾" action:NULL keyEquivalent:@""];
     NSMenuItem *select=[toolsMenu addItemWithTitle:@"全选代码" action:@selector(selectSource:) keyEquivalent:@""];
     select.target=self;
+    if (NSClassFromString(@"OrchidComponentCheck")) {
+        NSMenuItem *inspect=[toolsMenu addItemWithTitle:@"检查本机组件" action:@selector(checkComponents:) keyEquivalent:@""];
+        inspect.target=self;
+    }
     if (NSClassFromString(@"OrchidMachBuilder")) {
         NSMenuItem *seed=[toolsMenu addItemWithTitle:@"新建 iPad 原生示例" action:@selector(newNative:) keyEquivalent:@""];
         seed.target=self;
@@ -398,6 +402,30 @@ static BOOL desktopSmoke(void) {
         [desk update:file?@"IPA 已导出 · 待重签":@"原生构建失败"];
     }];
 }
+- (void)checkComponents:(id)sender {
+    if (self.importing || self.nativeBusy || self.runner.busy) { [self update:@"已有任务进行中"];return; }
+    Class checker=NSClassFromString(@"OrchidComponentCheck");
+    if (![checker respondsToSelector:@selector(inspectComponents:)]) { [self update:@"未找到组件检查工具"];return; }
+    self.nativeBusy=YES;
+    self.outputVisible=YES;
+    self.choiceSnapshot=nil;
+    self.needsLayout=YES;
+    self.consoleTitle.stringValue=@"本机组件";
+    self.console.string=@"正在核对编译器和构建服务…";
+    [self update:@"正在检查组件"];
+    __weak typeof(self) weakSelf=self;
+    [checker inspectComponents:^(BOOL ready,NSString *summary){
+        Desk *desk=weakSelf;
+        if (!desk) return;
+        desk.nativeBusy=NO;
+        desk.outputVisible=YES;
+        desk.needsLayout=YES;
+        desk.console.string=summary;
+        [desk.console setSelectedRange:NSMakeRange(0,0)];
+        [desk.console scrollRangeToVisible:NSMakeRange(0,0)];
+        [desk update:ready?@"组件检查通过":@"请检查组件和签名"];
+    }];
+}
 - (void)exportFile:(id)sender {
     if (self.store.isCollection) [self listProjects];
     else if (self.store.isNative) [self buildNative];
@@ -411,6 +439,7 @@ static BOOL desktopSmoke(void) {
     [self compileMode:@"run"];
 }
 - (void)compileMode:(NSString *)mode {
+    if (self.nativeBusy) { [self update:@"已有任务进行中"];return; }
     if (self.store.isNative) { [self update:@"原生示例请点打包"];return; }
     if (self.runner.busy) { [self update:@"任务进行中，点停止可取消"]; return; }
     NSMutableDictionary *job=[[self.store taskFor:self.text.string.copy mode:mode] mutableCopy];

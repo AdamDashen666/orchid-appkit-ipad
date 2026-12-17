@@ -5,3 +5,7 @@
 + (void)buildSources:(NSDictionary<NSString *,NSString *> *)sources product:(NSString *)product destination:(NSString *)folder
          finished:(void (^)(NSString *file,NSString *log))finish;
 @end
+
+@interface OrchidComponentCheck : NSObject
++ (void)inspectComponents:(void (^)(BOOL ready,NSString *summary))completion;
+@end

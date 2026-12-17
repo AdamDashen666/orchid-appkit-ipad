@@ -330,6 +330,17 @@ final class EditorUI: XCTestCase {
         output("Test total() passed")
         capture("Testing")
         print("ORCHID_TESTING_PASS")
+        #if ORCHID_COMPONENTS
+        let checkName=app.staticTexts["file"].label
+        let checkCode=editor.value as? String
+        menu("tools","检查本机组件")
+        expect("组件检查通过",timeout:55)
+        for text in ["Orchid-components-01.json","OrcCC","AppKitShim","OrchidPlan","132 / 132"] { output(text) }
+        XCTAssertEqual(app.staticTexts["file"].label,checkName)
+        XCTAssertEqual(editor.value as? String,checkCode)
+        capture("Components")
+        print("ORCHID_COMPONENTS_PASS")
+        #endif
         menu("tools","新建 iPad 原生示例")
         expect("原生示例")
         XCTAssertEqual(app.staticTexts["file"].label,"Score.swift")
@@ -343,6 +354,9 @@ final class EditorUI: XCTestCase {
         output("Swift Build · Clang")
         output("Swift Build · Link")
         output("Swift Build · 构建完成")
+        #if ORCHID_COMPONENTS
+        XCTAssertFalse((app.textViews["console"].value as? String ?? "").contains("CoreText note: Client requested name"))
+        #endif
         print("ORCHID_STUDIO_PASS Orchard")
         #endif
         capture("Native")
