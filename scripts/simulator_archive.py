@@ -1,0 +1,160 @@
+"""Offline inspection of the frozen 0.15.2 simulator archive.
+Only --smoke creates a simulator. It never selects a previously existing device.
+The reference programs are Mac-built controls, not projects exported by the editor.
+"""
+import argparse,hashlib,json,platform,plistlib,re,struct,sys,tarfile,tempfile,time,uuid
+from pathlib import Path
+from retag import commands
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'host'))
+from install import cli,data,digest,require,run
+from install_test import install_own
+
+EXPECTED='03c4d15ab622697fe15b1ffc8c57869626fbfd8cfd9b3a06c254f9f8d19dd7b7'
+SIZE=378294784
+HOME='work/iphonesimulator/Payload/Orchid.app'
+APPS={
+    'Orchid':(HOME,'org.localtest.orchideditor','ORCHID READY'),
+    'Orchard':('work/OrchardDerived/Build/Products/Release-iphonesimulator/Orchard.app',
+               'org.localtest.orchardreference','ORCHID_CHILD_READY score=42'),
+    'Pulse':('work/PulseDerived/Build/Products/Release-iphonesimulator/Pulse.app',
+             'org.localtest.pulsereference','PULSE_CHILD_READY')}
+BINARIES={p+'/'+k for k,(p,_,_) in APPS.items()}|{
+    HOME+'/Frameworks/'+n+'.framework/'+n for n in ('AppKitShim','OrcCC','OrchidPlan')}
+
+def sha(data):return hashlib.sha256(data).hexdigest()
+
+def member_ok(item):
+    name=item.name
+    require((item.isfile() or item.isdir()) and name and len(name)<200 and
+            not set(name.split('/')) & {'','.','..'} and not any(ch in name for ch in '\\:\0\n\r'),
+            'unsafe path or member type')
+    require(name in ['out/native-output.txt','out/simulator-sha256.txt'] or
+            any(name==app or name.startswith(app+'/') for app,_,_ in APPS.values()),'unexpected file root')
+
+def inspect(archive,unpack=None):
+    require(archive.is_file() and not archive.is_symlink() and archive.stat().st_size==SIZE,'wrong input size or file')
+    with archive.open('rb') as source:
+        h=hashlib.sha256()
+        for chunk in iter(lambda:source.read(2**20),b''):h.update(chunk)
+        require(h.hexdigest()==EXPECTED,'wrong 0.15.2 archive digest')
+        source.seek(0)
+        with tarfile.open(fileobj=source,mode='r:') as stream:
+            entries=stream.getmembers()
+            require(len(entries)==456 and len({p.name.casefold() for p in entries})==len(entries)
+                    and sum(p.isfile() for p in entries)==377 and sum(p.size for p in entries)<SIZE,'wrong archive inventory')
+            for item in entries:member_ok(item)
+            observed={}
+            rules={}
+            for item in entries:
+                if item.isdir():continue
+                with stream.extractfile(item) as f:b=f.read()
+                require(len(b)==item.size,'short member')
+                name=item.name
+                if name.endswith('.app/Info.plist'):
+                    info=plistlib.loads(b)
+                    app=info['CFBundleExecutable']
+                    prefix,package,_=APPS[app]
+                    require(name==prefix+'/Info.plist' and info['CFBundleIdentifier']==package and
+                            info['CFBundleSupportedPlatforms']==['iPhoneSimulator'],'wrong app')
+                    if app=='Orchid':
+                        require((info['CFBundleVersion'],info['CFBundleShortVersionString'])==('26','0.15.2'),'wrong release')
+                if b[:4]==b'\xcf\xfa\xed\xfe':
+                    require(name in BINARIES and (item.mode & 0o111),'unexpected executable')
+                    tags=[struct.unpack_from('<III',b,pos+8)for cmd,pos,size in commands(b)if cmd==0x32]
+                    require(len(tags)==1 and tags[0][0]==7,'not a simulator executable')
+                    observed[name]=sha(b)
+                if name.endswith('.xcspec'):
+                    require(name.startswith(HOME+'/'),'unexpected rule')
+                    rules[name[len(HOME)+1:]]=sha(b)
+                if name=='out/simulator-sha256.txt':
+                    rows=[s.split('  ',1) for s in b.decode('utf8').splitlines()]
+                    require(len(rows)==6,'wrong hash list')
+                    declared={path:h for h,path in rows}
+                if unpack:
+                    target=unpack/name
+                    require(unpack in target.resolve().parents,'invalid destination')
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    with target.open('xb') as f:f.write(b)
+                    target.chmod(0o755 if name in BINARIES else 0o644)
+            require(declared==observed and set(observed)==BINARIES,'executable inventory differs')
+            require(len(rules)==132,'missing build rules')
+            print('SIMULATOR_ARCHIVE_PASS',EXPECTED,'6 executable images, 132 rules, 3 simulator apps',flush=True)
+            return observed,rules
+
+def validate(record,images):
+    d=json.loads((record/'smoke.json').read_bytes())
+    require(d['tar']==EXPECTED and d['binaries']==images and d['disposed'] is True,'different images or incomplete cleanup')
+    require('iPad Pro' in d['model'] and '(M4)' in d['model'] and re.fullmatch(r'\d+\.\d+(\.\d+)?',d['runtime']),'bad model')
+    require(set(d['apps'])==set(APPS),'not all apps tested')
+    pids=set()
+    for app,(_,bid,marker) in APPS.items():
+        row=d['apps'][app]
+        require(row['id']==bid and row['pid']>0 and row['pid'] not in pids,'bad launch identity')
+        pids.add(row['pid'])
+        text=(record/(app+'.stderr')).read_text(encoding='utf-8',errors='replace')
+        require(any(marker in line and (app+'['+str(row['pid'])+':') in line for line in text.splitlines()),
+                'missing callback or mismatched log PID')
+        image=record/(app+'.png')
+        with image.open('rb') as f:require(f.read(8)==b'\x89PNG\r\n\x1a\n','invalid screenshot')
+        require(image.stat().st_size>10000 and digest(image)==row['screen'],'different screenshot')
+    print('SIMULATOR_APP_LAUNCH_PASS',d['model'],d['runtime'],len(pids),flush=True)
+
+def smoke(root,record,images,runtime,inches):
+    require(sys.platform=='darwin' and platform.machine()=='arm64','use Apple Silicon macOS with Xcode')
+    require(not record.exists() and record.parent.is_dir(),'choose a new output folder')
+    specs=[s for s in data('devicetypes') if 'iPad Pro '+inches+'-inch (M4)'==s['name']]
+    runtimes=[s for s in data('runtimes') if s['isAvailable'] and '.iOS-' in s['identifier']
+              and s['version']==runtime]
+    require(len(specs)==len(runtimes)==1,'requested simulator not installed')
+    record.mkdir()
+    state=dict(model=specs[0]['name'],runtime=runtime,binaries=images,tar=EXPECTED,apps={},disposed=False)
+    def save():
+        (record/'smoke.json').write_text(json.dumps(state,indent=2,sort_keys=True)+'\n',encoding='utf8')
+    save()
+    tag='Orchid verified '+uuid.uuid4().hex
+    target=cli('xcrun','simctl','create',tag,specs[0]['identifier'],runtimes[0]['identifier'],timeout=180)
+    target=str(uuid.UUID(target)).upper()
+    try:
+        cli('xcrun','simctl','bootstatus',target,'-b',timeout=540)
+        for name,(prefix,bid,marker) in APPS.items():
+            path=root/prefix
+            cli('codesign','--verify','--deep','--strict',path)
+            install_own(target,path)
+            log=record/(name+'.stderr')
+            reply=cli('xcrun','simctl','launch','--stderr='+str(log),target,bid,timeout=240)
+            match=re.fullmatch(re.escape(bid)+r': (\d+)',reply)
+            require(match,'unrecognized launch result')
+            deadline=time.monotonic()+110
+            while time.monotonic()<deadline:
+                if log.is_file() and marker.encode() in log.read_bytes():break
+                time.sleep(0.5)
+            require(log.is_file() and marker.encode() in log.read_bytes(),'no callback for '+name)
+            time.sleep(3)
+            image=record/(name+'.png')
+            cli('xcrun','simctl','io',target,'screenshot',image,timeout=90)
+            cli('xcrun','simctl','terminate',target,bid,timeout=90)
+            state['apps'][name]=dict(id=bid,pid=int(match[1]),screen=digest(image))
+            save()
+    finally:
+        # target is taken only from our successful simctl create. Never accept an external ID.
+        run('xcrun','simctl','shutdown',target,timeout=120)
+        cli('xcrun','simctl','delete',target,timeout=180)
+        state['disposed']=True
+        save()
+    validate(record,images)
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument('archive',type=Path)
+    p.add_argument('--smoke',type=Path,help='on an Apple Silicon Mac, create and dispose a new simulator and save results here')
+    p.add_argument('--runtime',default='27.2',choices=('18.5','26.2','26.5','27.2'))
+    p.add_argument('--inches',default='11',choices=('11','13'))
+    p.add_argument('--record',type=Path,help='compare a previous smoke test to the original archive')
+    args=p.parse_args()
+    if args.smoke:
+        with tempfile.TemporaryDirectory(prefix='Orchid-archive-') as temp:
+            root=Path(temp).resolve()
+            images,rules=inspect(args.archive,root)
+            smoke(root,args.smoke.resolve(),images,args.runtime,args.inches)
+    else:images,rules=inspect(args.archive)
+    if args.record:validate(args.record,images)

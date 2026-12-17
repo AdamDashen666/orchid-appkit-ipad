@@ -20,6 +20,10 @@ on:
         type: choice
         options: ["11","13"]
         default: "13"
+      standalone:
+        description: Check the archived 0.15.2 inputs and launch three apps without rebuilding
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -36,19 +40,24 @@ jobs:
           name: simulator-only
           run-id: ${{ inputs.source_run }}
           github-token: ${{ github.token }}
-      - name: Check input and repeat the full interactive suite with the same apps
+      - name: Check the archive and run the selected simulator comparison
         shell: bash
         env:
           EXPECTED_SHA256: ${{ inputs.tar_sha256 }}
           ORCHID_M4_INCHES: ${{ inputs.inches }}
           ORCHID_RUNTIME: ${{ inputs.runtime }}
+          STANDALONE: ${{ inputs.standalone }}
         run: |
           set -euo pipefail
           mkdir -p out
           [[ "$EXPECTED_SHA256" =~ ^[a-f0-9]{64}$ ]]
           shasum -a 256 simulator-only.tar | tee out/tar-sha256.txt
           test "$(cut -d ' ' -f 1 out/tar-sha256.txt)" = "$EXPECTED_SHA256"
-          bash editor/retest.sh run
+          if [[ "$STANDALONE" == true ]]; then
+            python3 -B -u scripts/simulator_archive.py simulator-only.tar --runtime "$ORCHID_RUNTIME" --inches "$ORCHID_M4_INCHES" --smoke out/Standalone 2>&1 | tee out/standalone.log
+          else
+            bash editor/retest.sh run
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
