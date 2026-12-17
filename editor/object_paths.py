@@ -2,7 +2,7 @@
 Only the fixed 0.15.2 archive and the two built-in projects are accepted.
 """
 from pathlib import Path
-import argparse,json,platform,re,struct,subprocess,sys,tempfile,time,uuid
+import argparse,json,os,platform,re,select,stat,struct,subprocess,sys,tempfile,time,uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from simulator_archive import cli,data,run,inspect,profile,checked_profile,check_signature,EXPECTED,HOME,APPS,require,sha,install_own
 from retag import commands
@@ -12,49 +12,124 @@ from retag import commands
 FILES=('Orchard-01','Orchard-02','Orchard-03','Pulse-01','Pulse-02')
 TARGETS=('device','sim')
 def load(path):return json.loads(path.read_bytes())
-def collect(work,objects,observed):
-    # Nothing in this directory existed before installation on the new UDID.
-    # Only small MH_OBJECT records from known compiler output paths may be kept.
-    active=False
-    for base in work.iterdir():
-        if not re.fullmatch('[0-9A-Fa-f-]{36}',base.name) or base.is_symlink():continue
-        active=True
-        for target in reversed(TARGETS):
-            p=base/target/'Swift.o'
-            try:
-                info=p.stat(follow_symlinks=False)
-                identity=(info.st_ino,info.st_mtime_ns,info.st_size)
-                if observed.get(p)==identity or not 200<=info.st_size<=30000:continue
-                if p.is_symlink() or not p.is_file() or p.resolve()!=p:continue
-                with p.open('rb') as f:b=f.read(30001)
-                if len(b)>30000 or b[:4]!=b'\xcf\xfa\xed\xfe' or len(b)<200 or struct.unpack_from('<I',b,12)[0]!=1:continue
-                objects[(base.name,target,sha(b))]=b
-                if len(b)==info.st_size:observed[p]=identity
-                require(len(objects)<100,'unexpected number of object files')
-            except (FileNotFoundError,NotADirectoryError):
-                pass # the editor removes its own scratch directory after packaging
-    return active
+class EventCapture:
+    """Watch directories in our new simulator and retain read-only object descriptors.
+    A file can be unlinked by the app before our next read. The descriptor remains
+    valid until the end of this test. Never holds or changes the editor process.
+    """
+    def __init__(self,path):
+        self.path=path
+        self.fds={}
+        self.objects={}
+        self.queue=select.kqueue()
+        self.events=0
+        self.ticks=0
+        self.directory(None,str(path))
+
+    def directory(self,parent,leaf):
+        try:
+            fd=os.open(leaf,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW,dir_fd=parent)
+        except (FileNotFoundError,NotADirectoryError):return None
+        keep=False
+        try:
+            info=os.fstat(fd)
+            key=(info.st_dev,info.st_ino)
+            if key in self.fds:return self.fds[key]
+            require(len(self.fds)<96,'too many subdirectories')
+            event=select.kevent(fd,filter=select.KQ_FILTER_VNODE,
+                flags=select.KQ_EV_ADD|select.KQ_EV_CLEAR,
+                fflags=select.KQ_NOTE_WRITE|select.KQ_NOTE_DELETE|select.KQ_NOTE_RENAME)
+            self.queue.control([event],0,0)
+            self.fds[key]=fd
+            keep=True
+            return fd
+        finally:
+            if not keep:os.close(fd)
+
+    def scan(self):
+        root=self.directory(None,str(self.path))
+        if root is None:return
+        active=False
+        for name in os.listdir(root):
+            if not re.fullmatch('[0-9A-Fa-f-]{36}',name):continue
+            base=self.directory(root,name)
+            if base is None:continue
+            active=True
+            for target in reversed(TARGETS):
+                folder=self.directory(base,target)
+                if folder is None:continue
+                try:
+                    fd=os.open('Swift.o',os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK,dir_fd=folder)
+                except (FileNotFoundError,NotADirectoryError):continue
+                info=os.fstat(fd)
+                key=(name,target,info.st_dev,info.st_ino)
+                if key in self.objects:
+                    os.close(fd)
+                    continue
+                require(stat.S_ISREG(info.st_mode) and len(self.objects)<100,'unexpected compiler output')
+                self.objects[key]=fd
+                print('OBJECT_DESCRIPTOR',len(self.objects),target,info.st_size,flush=True)
+        self.events+=len(self.queue.control([],32,.005 if active else .05))
+        self.ticks+=1
+
+    def finish(self):
+        keep={}
+        for (name,target,_,_),fd in self.objects.items():
+            b=os.pread(fd,30001,0)
+            if 200<=len(b)<=30000 and b[:4]==b'\xcf\xfa\xed\xfe' and struct.unpack_from('<I',b,12)[0]==1:
+                keep[(name,target,sha(b))]=b
+        print('DIRECTORY_EVENTS',self.events,'scans',self.ticks,'watched',len(self.fds),'objects',len(keep),flush=True)
+        return keep
+
+    def close(self):
+        self.queue.close()
+        for fd in [*self.fds.values(),*self.objects.values()]:os.close(fd)
+
+def check_observer():
+    # Verify event delivery, creation, and reads after ordinary temporary-file cleanup.
+    with tempfile.TemporaryDirectory(prefix='observer-') as temp:
+        root=Path(temp).resolve()
+        instance=str(uuid.uuid4()).upper()
+        control=EventCapture(root)
+        try:
+            control.scan()
+            sub=root/instance
+            sub.mkdir()
+            control.scan()
+            for leaf in TARGETS:
+                dest=sub/leaf
+                dest.mkdir()
+                control.scan()
+                f=dest/'Swift.o'
+                with f.open('xb') as stream:
+                    control.scan()
+                    stream.write(b'event reader control')
+                f.unlink()
+            require(control.events and len(control.objects)==2 and
+                    all(os.pread(fd,48,0)==b'event reader control' for fd in control.objects.values()),
+                    'read-only observer failed')
+            print('EVENT_CAPTURE_CONTROL_PASS',flush=True)
+        finally:
+            control.close()
 
 def observe(device,container,folder):
     scratch=container/'tmp'
     require(scratch.is_dir() and scratch.resolve()==scratch and
             not list((container/'Library/Caches').glob('Studio-*.json')),'not an empty lab container')
     subprocess.run(['ruby','editor/project.rb'],check=True)
-    objects,observed={},{}
+    from contextlib import closing
     args=['xcodebuild','test','-project','work/EditorChecks.xcodeproj','-scheme','EditorChecks',
           '-destination','platform=iOS Simulator,id='+device,'-derivedDataPath','work/Derived',
           '-parallel-testing-enabled','NO','-only-testing:OrchidUITests/EditorUI/testObjectIdentity',
           'SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_CAPTURE_OBJECTS']
-    with (folder/'ui.log').open('xb') as stream:
+    with (folder/'ui.log').open('xb') as stream, closing(EventCapture(scratch)) as monitor:
         with subprocess.Popen(args,stdout=stream,stderr=subprocess.STDOUT) as child:
             deadline=time.monotonic()+1250
             try:
                 while child.poll() is None:
                     require(time.monotonic()<deadline,'UI deadline expired')
-                    # The simulator object is the last to be created. The
-                    # compiler can finish linking and erase it within 25 ms.
-                    active=collect(scratch,objects,observed)
-                    time.sleep(.0008 if active else .005)
+                    monitor.scan()
+                objects=monitor.finish()
             finally:
                 if child.poll() is None:child.terminate()
     print('OBJECT_CAPTURE',child.returncode,len(objects),flush=True)
@@ -91,6 +166,7 @@ def observe(device,container,folder):
 
 def capture(archive,folder,runtime):
     require(sys.platform=='darwin' and platform.machine()=='arm64','requires an Apple Silicon Mac')
+    check_observer()
     folder.mkdir(exist_ok=True)
     require(not (folder/'ui.log').exists() and not (folder/'source.json').exists(),'choose a new directory')
     chosen=profile(data('devicetypes'),data('runtimes'),runtime,'11')
