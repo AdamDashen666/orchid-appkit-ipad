@@ -121,10 +121,22 @@ def validate(record,images):
         require(image.stat().st_size>10000 and digest(image)==row['screen'],'different screenshot')
     print('SIMULATOR_APP_LAUNCH_PASS',d['model'],d['runtime'],len(pids),flush=True)
 
+def check_signature(path):
+    # Verification of the full compiler and 132 build rules can stall on
+    # a busy VM. Retry only a timeout, never a rejected signature.
+    for seconds in (300,480):
+        t=time.monotonic()
+        result=run('codesign','--verify','--deep','--strict',path,timeout=seconds)
+        print('ARCHIVE_SIGNATURE_CHECK',path.name,result.returncode,round(time.monotonic()-t,2),flush=True)
+        if result.returncode==0:return
+        require(result.returncode==124,'strict signature verification failed: '+result.stderr[:500])
+    raise RuntimeError('strict signature verification timed out twice')
+
 def smoke(root,record,images,runtime,inches):
     require(sys.platform=='darwin' and platform.machine()=='arm64','use Apple Silicon macOS with Xcode')
     require(not record.exists() and record.parent.is_dir(),'choose a new output folder')
     chosen=profile(data('devicetypes'),data('runtimes'),runtime,inches)
+    for prefix,_,_ in APPS.values():check_signature(root/prefix)
     record.mkdir()
     state=dict(**chosen,binaries=images,tar=EXPECTED,apps={},disposed=False)
     def save():
@@ -137,7 +149,6 @@ def smoke(root,record,images,runtime,inches):
         cli('xcrun','simctl','bootstatus',target,'-b',timeout=540)
         for name,(prefix,bid,marker) in APPS.items():
             path=root/prefix
-            cli('codesign','--verify','--deep','--strict',path)
             install_own(target,path)
             log=record/(name+'.stderr')
             reply=cli('xcrun','simctl','launch','--stderr='+str(log),target,bid,timeout=240)

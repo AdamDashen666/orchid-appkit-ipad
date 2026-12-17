@@ -4,7 +4,7 @@ Only the fixed 0.15.2 archive and the two built-in projects are accepted.
 from pathlib import Path
 import argparse,json,platform,re,struct,subprocess,sys,tempfile,time,uuid
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
-from simulator_archive import cli,data,run,inspect,profile,checked_profile,EXPECTED,HOME,APPS,require,sha,install_own
+from simulator_archive import cli,data,run,inspect,profile,checked_profile,check_signature,EXPECTED,HOME,APPS,require,sha,install_own
 from retag import commands
 
 PRODUCTS=('Orchard','Orchard','Pulse','Pulse')
@@ -83,7 +83,7 @@ def capture(archive,folder,runtime):
         images,_=inspect(archive,root)
         app=root/HOME
         state=dict(**chosen,tar=EXPECTED,binaries=images,disposed=False)
-        cli('codesign','--verify','--deep','--strict',app)
+        check_signature(app)
         target=cli('xcrun','simctl','create','Orchid objects '+uuid.uuid4().hex,
                    chosen['deviceType'],chosen['runtimeID'],timeout=200)
         device=str(uuid.UUID(target)).upper()
