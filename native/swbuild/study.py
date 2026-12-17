@@ -47,6 +47,9 @@ def prepare():
     if os.getenv('ORCHID_SWB_SCOPE','').startswith('forge'):
         from forge_build import configure
         configure(source,sample)
+    if os.getenv('ORCHID_SWB_SCOPE')=='studio':
+        from studio_build import configure
+        configure(source,sample)
     for d in ['Plan','App']:
         for item in ['Workbench.swift','ClientPhases.swift']:
             shutil.copyfile(source/item,sample/d/item)

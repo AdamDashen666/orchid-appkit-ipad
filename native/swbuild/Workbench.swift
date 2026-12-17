@@ -3,6 +3,10 @@ import SwiftBuild
 import SWBProjectModel
 import SWBBuildService
 
+#if !ORCHID_STUDIO
+typealias StudioPlan = Never
+#endif
+
 enum WorkbenchError: Error {
     case validation(String)
     case externalTool
@@ -18,6 +22,7 @@ private struct Serializer: IDEPIFSerializer {
 private struct LabTools: SWBPlanningOperationDelegate {
     let base:URL
     let log:Workbench.Log
+    let studio:StudioPlan?
     func provisioningTaskInputs(targetGUID: String,
             provisioningSourceData: SWBProvisioningTaskInputsSourceData) async -> SWBProvisioningTaskInputs {
         SWBProvisioningTaskInputs(identitySerialNumber:nil)
@@ -38,6 +43,9 @@ private struct LabTools: SWBPlanningOperationDelegate {
         return try ClientPhases.handle(commandLine,env:environment,base:base,log:log)
         #elseif ORCHID_FORGE
         return try await Forge.handle(commandLine,env:environment,base:base,log:log)
+        #elseif ORCHID_STUDIO
+        guard let plan=studio else {throw WorkbenchError.externalTool}
+        return try await plan.handle(commandLine,env:environment,log:log)
         #else
         throw WorkbenchError.externalTool
         #endif
@@ -60,12 +68,18 @@ enum Workbench {
 
     // One project with two dependencies and an unrelated target. The unrelated
     // target must be returned by workspaceInfo but excluded from the closure.
-    static func makePIF(_ base:URL) throws -> SWBPropertyListItem {
-        let project=PIF.Project(id:"P1",path:base.appendingPathComponent("Orchard.xcodeproj").path,
-                          projectDir:base.path,name:"Orchard",isPackage:false)
+    static func makePIF(_ base:URL,studio:StudioPlan?=nil) throws -> SWBPropertyListItem {
+        #if ORCHID_STUDIO
+        guard let plan=studio else {throw WorkbenchError.externalTool}
+        let name=plan.product
+        #else
+        let name="Orchard"
+        #endif
+        let project=PIF.Project(id:"P1",path:base.appendingPathComponent(name+".xcodeproj").path,
+                          projectDir:base.path,name:name,isPackage:false)
         let models=project.addAggregateTarget(id:"T1",name:"Model")
         let views=project.addAggregateTarget(id:"T2",name:"Views")
-        let release=project.addAggregateTarget(id:"T3",name:"Orchard")
+        let release=project.addAggregateTarget(id:"T3",name:name)
         _=project.addAggregateTarget(id:"T4",name:"Unused")
         views.addDependency(on:models.id,platformFilters:[])
         release.addDependency(on:views.id,platformFilters:[])
@@ -73,6 +87,8 @@ enum Workbench {
         for target in [models,views,release] {try ClientPhases.attach(target,base:base)}
         #elseif ORCHID_FORGE
         for target in [models,views,release] {try Forge.attach(target,base:base)}
+        #elseif ORCHID_STUDIO
+        for target in [models,views,release] {try plan.attach(target)}
         #endif
         let token=UUID().uuidString
         var settings=PIF.BuildSettings()
@@ -97,7 +113,7 @@ enum Workbench {
     }
 
     typealias Log = @Sendable (String) -> Void
-    static func run(source:String?=nil,log:@escaping Log) async throws {
+    static func run(source:String?=nil,studio:StudioPlan?=nil,log:@escaping Log) async throws {
         let fm=FileManager.default
         let base=fm.temporaryDirectory.appendingPathComponent("Orchid-"+UUID().uuidString,isDirectory:true)
         let resources=Bundle.main.resourceURL ?? Bundle.main.bundleURL
@@ -110,7 +126,7 @@ enum Workbench {
         #if ORCHID_FORGE
         try Forge.setup(base,source:source,log:log)
         #endif
-        let pif=try makePIF(base)
+        let pif=try makePIF(base,studio:studio)
         log("SWB_PIF_READY \(environment) \(pifEncodingSchemaVersion) 1 4")
         #if os(macOS)
         let developer=ProcessInfo.processInfo.environment["DEVELOPER_DIR"] ?? localDeveloper.path
@@ -163,7 +179,7 @@ enum Workbench {
                 try require(identifier=="org.localtest.orchid.aggregate","unexpected toolchain")
                 log("SWB_TOOLCHAIN \(environment) org.localtest.orchid.aggregate metadata-only")
                 #endif
-                try await evaluate(session,base:base,pif:pif,log:log)
+                try await evaluate(session,base:base,pif:pif,studio:studio,log:log)
             } catch {
                 try? await session.close()
                 throw error
@@ -185,11 +201,11 @@ enum Workbench {
     }
 
     private static func evaluate(_ session:SWBBuildServiceSession,base:URL,pif:SWBPropertyListItem,
-                         log:@escaping Log) async throws {
+                         studio:StudioPlan?,log:@escaping Log) async throws {
         // The build service creates workspaceContext only after accepting PIF.
         try await session.sendPIF(pif)
         log("SWB_PIF_ACCEPTED \(environment)")
-        #if ORCHID_CLIENT || ORCHID_FORGE
+        #if ORCHID_CLIENT || ORCHID_FORGE || ORCHID_STUDIO
         // This option asks Swift Build to consult the delegate. The delegate
         // never returns .deferred on iOS. All unknown requests are rejected.
         let client=true
@@ -206,8 +222,14 @@ enum Workbench {
             gid:Int(getgid()),homeDirectory:base.path,processEnvironment:env,buildSystemEnvironment:env))
         let info=try await session.workspaceInfo()
         let names=info.targetInfos.sorted{$0.guid < $1.guid}.map{$0.guid+"="+$0.targetName}
-        try require(names==["T1=Model","T2=Views","T3=Orchard","T4=Unused"] &&
-            info.targetInfos.allSatisfy{$0.projectName=="Orchard"},"PIF target mismatch")
+        #if ORCHID_STUDIO
+        guard let plan=studio else {throw WorkbenchError.externalTool}
+        let name=plan.product
+        #else
+        let name="Orchard"
+        #endif
+        try require(names==["T1=Model","T2=Views","T3="+name,"T4=Unused"] &&
+            info.targetInfos.allSatisfy{$0.projectName==name},"PIF target mismatch")
         log("SWB_WORKSPACE \(environment) \(names.joined(separator:","))")
         var params=SWBBuildParameters()
         params.action="build"
@@ -216,7 +238,7 @@ enum Workbench {
         log("SWB_CLOSURE \(environment) \(closure.joined(separator:","))")
         try require(closure.sorted()==["T1","T2","T3"],"incorrect dependency closure")
         let value=try await session.evaluateMacroAsString("TARGET_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
-        try require(value=="Orchard","macro evaluation")
+        try require(value==name,"macro evaluation")
         log("SWB_SETTING \(environment) TARGET_NAME=\(value)")
         #if os(iOS)
         let platform=try await session.evaluateMacroAsString("PLATFORM_NAME",level:.target("T3"),buildParameters:params,overrides:nil)
@@ -227,7 +249,7 @@ enum Workbench {
         var request=SWBBuildRequest()
         request.parameters=params
         request.add(target:SWBConfiguredTarget(guid:"T3",parameters:params))
-        let tools=LabTools(base:base,log:log)
+        let tools=LabTools(base:base,log:log,studio:studio)
         var modes=["description","aggregate"]
         #if ORCHID_CLIENT
         modes += ["unchanged","changed","invalid","recover"]

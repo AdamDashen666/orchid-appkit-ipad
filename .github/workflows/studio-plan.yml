@@ -1,0 +1,37 @@
+name: Swift Build service for the AppKit editor
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        type: choice
+        default: macos-26
+        options: [macos-26, macos-15, xcode-27]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ${{ inputs.target }}
+    timeout-minutes: 69
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the Objective-C adapter against both SDKs
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p work out
+          for sdk in iphoneos iphonesimulator; do
+            target=arm64-apple-ios18.0
+            if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; fi
+            xcrun --sdk "$sdk" clang -target "$target" -DORCHID_STUDIO=1 -fobjc-arc -fsyntax-only native/Build.m
+          done
+      - name: Build both signed local frameworks and validate SDK, symbols and spec bundles
+        shell: bash
+        run: python3 -u native/swbuild/studio_build.py 2>&1 | tee out/studio.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Studio-plan
+          path: out/
+          retention-days: 7
