@@ -2,6 +2,10 @@ name: Reassemble the editor with the local build script on an independent Mac
 on:
   workflow_dispatch:
     inputs:
+      refined:
+        description: Build the 0.15.3 editor and compare it with a 0.15.3 input
+        type: boolean
+        default: false
       editor_run:
         type: string
         required: true
@@ -58,6 +62,7 @@ jobs:
           ENGINE_SHA: ${{ inputs.engine_sha256 }}
           PLAN_SHA: ${{ inputs.plan_sha256 }}
           IPA_SHA: ${{ inputs.ipa_sha256 }}
+          ORCHID_0153: ${{ inputs.refined && '1' || '0' }}
         run: |
           set -euo pipefail
           mkdir out
