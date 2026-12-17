@@ -73,6 +73,9 @@ def validate_bundle(z,root,main,signed,expected=None,editor_export=False):
     require(name==expected,"wrong executable")
     b=z.read(root+name)
     kind="Orchard" if editor_export else name if name in ("Orchard","Pulse","OrcCC","OrchidNative","OrchidCheck","OrchidOne","OrchidTwo","OrchidBuild","OrchidForge","OrchidPlan") else "shim"
+    if kind=="shim" and name in ("Orchid","AppKitShim") and plist.get("MinimumOSVersion")=="18.0":
+        require(plist.get("CFBundleVersion","").isdigit() and int(plist["CFBundleVersion"])>=24,"unknown studio editor")
+        kind="studio"
     ent,adhoc,has_cms=inspect(b,main,kind)
     require(struct.unpack_from("<I",b,12)[0]==(2 if main else 6),"unexpected Mach-O file type")
     require(plist.get("CFBundlePackageType")==("APPL" if main else "FMWK"),"unexpected package type")

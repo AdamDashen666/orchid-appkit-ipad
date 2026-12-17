@@ -50,8 +50,8 @@ def inspect(buf,main,component="shim"):
             path=buf[x+pos:x+l].split(b"\0")[0].decode()
             (rpaths if c==0x8000001c else paths).append(path)
             if c==13:ids.append(path)
-    require(platform==2 and minimum==version({"OrcCC":"16.0","OrchidBuild":"18.0","OrchidForge":"18.0","OrchidPlan":"18.0"}.get(component,"17.0")),"unexpected platform or minimum OS")
-    if component=="shim":
+    require(platform==2 and minimum==version({"OrcCC":"16.0","OrchidBuild":"18.0","OrchidForge":"18.0","OrchidPlan":"18.0","studio":"18.0"}.get(component,"17.0")),"unexpected platform or minimum OS")
+    if component in ("shim","studio"):
         require("@rpath/AppKitShim.framework/AppKitShim" in paths,"shim name mismatch")
     elif component in ("OrchidNative","OrcCC"):
         require("@rpath/OrcCC.framework/OrcCC" in paths,"native engine name mismatch")
@@ -146,16 +146,19 @@ def check(file,signed):
         require(info["CFBundleExecutable"] in ("MacProbe","Orchid") and 2 in info["UIDeviceFamily"],"unexpected app")
         print("Bundle ID",info["CFBundleIdentifier"])
         fw=root+"Frameworks/AppKitShim.framework/"
-        require(plistlib.loads(z.read(fw+"Info.plist"))["CFBundleExecutable"]=="AppKitShim","framework metadata")
-        e,a,c=inspect(z.read(root+info["CFBundleExecutable"]),True)
-        _,fa,fc=inspect(z.read(fw+"AppKitShim"),False)
+        shim=plistlib.loads(z.read(fw+"Info.plist"))
+        require(shim["CFBundleExecutable"]=="AppKitShim","framework metadata")
+        studio=info["CFBundleExecutable"]=="Orchid" and int(info["CFBundleVersion"])>=24
+        if studio:require(shim['MinimumOSVersion']==info['MinimumOSVersion']=='18.0','mixed deployment targets')
+        component="studio" if studio else "shim"
+        e,a,c=inspect(z.read(root+info["CFBundleExecutable"]),True,component)
+        _,fa,fc=inspect(z.read(fw+"AppKitShim"),False,component)
         cc=root+"Frameworks/OrcCC.framework/"
         if cc+"Info.plist" in names:
             require(plistlib.loads(z.read(cc+"Info.plist"))["CFBundleExecutable"]=="OrcCC","OrcCC metadata mismatch")
             _,ca,ck=inspect(z.read(cc+"OrcCC"),False,"OrcCC")
             if signed:require(ck and not ca,"sign the native compiler framework too")
         planner=root+"Frameworks/OrchidPlan.framework/"
-        studio=info["CFBundleExecutable"]=="Orchid" and int(info["CFBundleVersion"])>=24
         require((planner+"Info.plist" in names)==studio,"unexpected build service inventory")
         if studio:
             require(cc+"Info.plist" in names and info["MinimumOSVersion"]=="18.0","missing native compiler or wrong minimum")

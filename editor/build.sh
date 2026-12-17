@@ -29,7 +29,9 @@ for sdk in iphonesimulator iphoneos; do
   fw=$app/Frameworks/AppKitShim.framework
   mkdir -p "$fw"
   platform=ios
-  target=arm64-apple-ios17.0
+  minimum=17.0
+  if [[ "${ORCHID_STUDIO:-}" = 1 ]]; then minimum=18.0; fi
+  target="arm64-apple-ios$minimum"
   if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; platform=iossimulator; fi
   aliases=()
   for name in Font Color Image; do
@@ -53,7 +55,7 @@ for sdk in iphonesimulator iphoneos; do
   cp work/icons/*.png "$app/"
   cp -R work/Compiler work/Template work/Expedition "$app/"
   python3 editor/layout.py "$sdk"
-  python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)"
+  python3 scripts/retag.py work/MacProbe-mac "$app/MacProbe" "$platform" "$(xcrun --sdk "$sdk" --show-sdk-version)" "$minimum"
   python3 scripts/paths.py "$app/MacProbe"
   mv "$app/MacProbe" "$app/Orchid"
   chmod +x "$app/Orchid"

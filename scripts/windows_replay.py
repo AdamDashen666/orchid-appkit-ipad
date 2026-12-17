@@ -45,14 +45,15 @@ def replay(artifact,dst,editor=False):
     check(file,False)
     with zipfile.ZipFile(file) as z:
         final=z.read("Payload/"+name+".app/"+name)
-        [sdk]=[struct.unpack_from("<I",final,o+16)[0] for c,o,l in commands(final) if c==0x32]
+        [(minimum,sdk)]=[struct.unpack_from("<II",final,o+12) for c,o,l in commands(final) if c==0x32]
         source=dst/"MacProbe-mac"
         if editor:
             with zipfile.ZipFile(artifact/"Orchid-mac.zip") as mac:
                 source.write_bytes(mac.read("Orchid.app/Contents/MacOS/Orchid"))
         else:shutil.copyfile(artifact/"iphoneos-MacProbe-mac",source)
         p=dst/"MacProbe"
-        subprocess.run([sys.executable,str(Path(__file__).with_name("retag.py")),source,p,"ios",f"{sdk>>16}.{sdk>>8&255}.{sdk&255}"],check=True)
+        subprocess.run([sys.executable,str(Path(__file__).with_name("retag.py")),source,p,"ios",
+                        f"{sdk>>16}.{sdk>>8&255}.{sdk&255}",f"{minimum>>16}.{minimum>>8&255}"],check=True)
         local=rebuild(bytearray(p.read_bytes()))
         p.write_bytes(local)
         require(load(local)==load(final),"load command discrepancy")

@@ -17,10 +17,12 @@ def version(text):
     a,b,c=(list(map(int,text.split(".")))+[0,0])[:3]
     return a<<16|b<<8|c
 if __name__=="__main__":
-    src,dest,platform,sdk=sys.argv[1:]
+    src,dest,platform,sdk,*extra=sys.argv[1:]
+    if extra not in ([],['17.0'],['18.0']):raise ValueError('unknown deployment target')
+    minimum=extra[0] if extra else '17.0'
     assert Path(src).name=="MacProbe-mac" and Path(dest).name=="MacProbe"
     b=bytearray(Path(src).read_bytes())
     [pos]=[x for c,x,l in commands(b) if c==0x32 and l>=24]
     assert struct.unpack_from("<I",b,pos+8)[0]==1
-    struct.pack_into("<III",b,pos+8,{"ios":2,"iossimulator":7}[platform],version("17.0"),version(sdk))
+    struct.pack_into("<III",b,pos+8,{"ios":2,"iossimulator":7}[platform],version(minimum),version(sdk))
     Path(dest).write_bytes(b)
