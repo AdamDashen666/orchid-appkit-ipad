@@ -38,8 +38,12 @@ def main():
     parser.add_argument('--dest',type=Path,default=Path('work/windows-app'))
     parser.add_argument('--edited',type=Path,help='optional Score.swift exported by the CI demonstration')
     parser.add_argument('--simulator',action='store_true',help='produce simulator-only test ZIPs for Mac CI')
+    parser.add_argument('--match-editor',action='store_true',help='match the embedded Clang frontend, output name and raw ZIP format')
     parser.add_argument('--modules',type=Path,default=Path('work/oss-swift'))
     args=parser.parse_args()
+    if args.match_editor:
+        if args.clang.name.lower()!='clang.exe':parser.error('the editor experiment needs the Clang frontend')
+        from windows_editor import cc1,package as editor_package
     sim=args.simulator
     platform=7 if sim else 2
     target='sim' if sim else 'device'
@@ -78,15 +82,20 @@ def main():
         for src in files:
             if src.suffix=='.swift':continue
             obj=folder/(src.stem+'.o')
-            run(*flags,'-target',triple,'-ffreestanding','-nostdinc','-O1','-fobjc-runtime=ios-17.0.0','-c',src,'-o',obj)
+            if args.match_editor:run(*flags,*cc1(triple,src.resolve(),obj))
+            else:run(*flags,'-target',triple,'-ffreestanding','-nostdinc','-O1','-fobjc-runtime=ios-17.0.0','-c',src,'-o',obj)
             object_check(obj,platform)
             compiled.append(obj)
         libs=['-L'+str(sdk/target)]
         if swift:libs+=['-L'+str(modules/swift_target),'-lswiftCore']
         lld=[args.lld.resolve() if args.lld.is_file() else args.lld]
         if 'ld64' not in args.lld.name.lower():lld+=['-flavor','darwin']
+        output='Application' if args.match_editor else product
         run(*lld,'-arch','arm64','-platform_version','ios-simulator' if sim else 'ios','17.0','17.0',*compiled,*libs,
-            '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',product,'-adhoc_codesign',cwd=bundle)
+            '-lSystem','-lobjc','-lFoundation','-lCoreFoundation','-lUIKit','-o',output,'-adhoc_codesign',cwd=bundle)
+        if args.match_editor:
+            require(binary.parent==bundle and bundle.resolve().is_relative_to(base) and not binary.exists(),'unexpected product location')
+            (bundle/output).rename(binary)
         # The Darwin linker on Windows otherwise uses a full output path as its signature name.
         require(str(base).encode() not in binary.read_bytes(),'unexpected build path inside signed executable')
         info=plistlib.loads((sdk/target/'Child.plist').read_bytes())
@@ -94,10 +103,13 @@ def main():
                     CFBundleIdentifier='org.localtest.orchidchild'+('' if product=='Orchard' else '.'+product.lower()))
         (bundle/'Info.plist').write_bytes(plistlib.dumps(info))
         raw=base/(case+('.sim.zip' if sim else '-lld.ipa'))
-        package(bundle,raw)
+        if args.match_editor:editor_package(bundle,raw)
+        else:package(bundle,raw)
         text=check_export(raw,sim,product)
         data=dict(case=case,product=product,target=triple,raw=hashlib.sha256(raw.read_bytes()).hexdigest(),
                   inputs={path.name:hashlib.sha256(path.read_bytes()).hexdigest() for path in files},text=text)
+        if args.match_editor:
+            data['clang']={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in compiled if p.name!='Swift.o'}
         if args.rcodesign:
             run(args.rcodesign,'sign','--timestamp-url','none','--digest','sha256',bundle)
             final=base/(case+'-resign.ipa')

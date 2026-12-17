@@ -1,6 +1,12 @@
 name: Windows Swift and iPad simulation
 on:
   workflow_dispatch:
+    inputs:
+      matching:
+        type: boolean
+        description: Also reproduce the raw editor archives with LLVM 21.1.6
+        required: false
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,12 +30,18 @@ jobs:
         shell: pwsh
         env:
           RUSTUP_TOOLCHAIN: 1.100.1-x86_64-pc-windows-msvc
+          MATCH_EDITOR: ${{ inputs.matching }}
         run: |
-          rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update
-          rustc --version
-          ./native/windows.ps1 -Fetch
-          ./native/windows.ps1 -Dest work/second-output
+          $exact = $env:MATCH_EDITOR -eq 'true'
+          if (-not $exact) {
+            rustup toolchain install 1.100.1-x86_64-pc-windows-msvc --profile minimal --no-self-update
+            rustc --version
+          }
+          ./native/windows.ps1 -Fetch -MatchEditor:$exact
+          ./native/windows.ps1 -Dest work/second-output -MatchEditor:$exact
           python -X utf8 native/windows_pair.py out/windows --original work/second-output --identical
+          if ($LASTEXITCODE) { throw 'independent rebuild differs' }
+          if ($exact) { python -B native/editor_hashes.py out/windows }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
