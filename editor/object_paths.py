@@ -7,7 +7,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from simulator_archive import cli,data,run,inspect,profile,checked_profile,check_signature,EXPECTED,HOME,APPS,require,sha,install_own
 from retag import commands
 
-PRODUCTS=('Orchard','Orchard','Pulse','Pulse')
+# The seed uses an open Score.swift file. Compare two subsequent builds
+# through the project UI for each app, keeping the seed receipts separately.
+FILES=('Orchard-01','Orchard-02','Orchard-03','Pulse-01','Pulse-02')
 TARGETS=('device','sim')
 def load(path):return json.loads(path.read_bytes())
 def collect(work,objects,observed):
@@ -63,10 +65,11 @@ def observe(device,container,folder):
         reports.append((load(item),item.stem[len('Studio-'):]))
     reports.sort(key=lambda x:x[0]['time'])
     (folder/'transactions.json').write_text(json.dumps([r for r,_ in reports],sort_keys=True,indent=2)+'\n')
-    require(child.returncode==0 and len(reports)==4,'four compiler runs were not completed')
+    require(child.returncode==0 and len(reports)==len(FILES),'seed or four project builds were not completed')
     missing=[]
     for i,(row,compile_id) in enumerate(reports):
-        product=PRODUCTS[i]
+        name=FILES[i]
+        product=name.split('-')[0]
         require(product==row['product'] and row['completed'] is True,'build failed')
         for kind in TARGETS:
             record,=[e for e in row['events'] if e.startswith('STUDIO_ARTIFACT '+kind+'/Swift.o ')]
@@ -74,12 +77,11 @@ def observe(device,container,folder):
             obj=objects.get((compile_id,kind,digest))
             print('OBJECT_ARTIFACT',i,kind,size,digest,'found',obj is not None,flush=True)
             if not obj:
-                missing.append((i,kind))
-                continue
-            require(len(obj)==int(size),'unexpected Swift.o size')
-            require(b'/Users/' not in obj and b'/private/' not in obj,'unexpected local file name')
-            name=product+'-0'+str(i%2+1)
-            (folder/(name+'-'+kind+'.o')).write_bytes(obj)
+                if i>0:missing.append((i,kind))
+            else:
+                require(len(obj)==int(size),'unexpected Swift.o size')
+                require(b'/Users/' not in obj and b'/private/' not in obj,'unexpected local file name')
+                (folder/(name+'-'+kind+'.o')).write_bytes(obj)
             archive=name+('.ipa' if kind=='device' else '.sim.zip')
             source=container/'Documents'/archive
             require(source.is_file() and source.resolve()==source and 1000<source.stat().st_size<300000,'bad export')
@@ -159,17 +161,18 @@ def verify(folder,editor=None):
         require(hashes==record['binaries'],'different editor archive')
         log=(folder/'objects.log').read_text(encoding='utf8')
         require('INSTALL_OWN_CONFIRMED org.localtest.orchideditor 4 '+hashes[HOME+'/Orchid'] in log
-                and log.count('OBJECT_ARTIFACT ')==8,'no installation or capture confirmation')
+                and log.count('OBJECT_ARTIFACT ')==2*len(FILES),'no installation or capture confirmation')
     ui=(folder/'ui.log').read_text(encoding='utf8')
-    require(ui.count('ORCHID_OBJECT_FOUR_PASS')==1 and 'Executed 1 test, with 0 failures' in ui
+    require(ui.count('ORCHID_OBJECT_FOUR_PASS')==1 and ui.count('ORCHID_OBJECT_SEED_PASS')==1 and
+            'Executed 1 test, with 0 failures' in ui
             and ('** TEST SUCCEEDED **' in ui or '** TEST EXECUTE SUCCEEDED **' in ui),'four-build UI test')
     events=load(folder/'transactions.json')
-    require(len(events)==4 and len({r['pid'] for r in events})==1 and all(type(x['pid']) is int and x['pid']>0 for x in events)
+    require(len(events)==len(FILES) and len({r['pid'] for r in events})==1 and all(type(x['pid']) is int and x['pid']>0 for x in events)
             and all(a['time']<b['time'] for a,b in zip(events,events[1:])),'wrong process or order')
     counts=[]
     for i,row in enumerate(events):
-        product=PRODUCTS[i]
-        name=product+'-0'+str(i%2+1)
+        name=FILES[i]
+        product=name.split('-')[0]
         require(row['product']==product and row['completed'] is True and
                 'ORCHID_OBJECT_BUILD '+name+'.ipa' in ui,'different product')
         stages=row['events']
@@ -178,21 +181,29 @@ def verify(folder,editor=None):
                 [['Swift','0'],['Clang','0'],['Link','0']],'different phase order')
         for kind in TARGETS:
             suffix='.ipa' if kind=='device' else '.sim.zip'
-            curr=(folder/(name+'-'+kind+'.o')).read_bytes()
+            path=folder/(name+'-'+kind+'.o')
+            curr=path.read_bytes() if i>0 or path.exists() else None
             result=(folder/(name+suffix)).read_bytes()
+            if editor:
+                receipt,=[r for r in stages if r.startswith('STUDIO_ARTIFACT '+kind+'/Swift.o ')]
+                fields=receipt.split()
+                require(log.splitlines().count(' '.join(['OBJECT_ARTIFACT',str(i),kind,*fields[2:],'found',str(bool(curr))]))==1,
+                        'capture log disagrees with receipts')
             for leaf,buf in [('Swift.o',curr),('Result.ipa',result)]:
+                if buf is None and i==0:continue
                 line='STUDIO_ARTIFACT '+kind+'/'+leaf+' '+str(len(buf))+' '+sha(buf)
                 require(stages.count(line)==1,'different bytes from reported phase')
-            section(curr,kind)
+            if curr:section(curr,kind)
             if editor:
                 require(result==(editor/(product+'-01'+suffix)).read_bytes(),'earlier release export differs')
-            if i%2:
-                first=(folder/(product+'-01-'+kind+'.o')).read_bytes()
-                require((folder/(product+'-01'+suffix)).read_bytes()==result,'second export differs')
+            if i in (2,4):
+                first=(folder/(FILES[i-1]+'-'+kind+'.o')).read_bytes()
+                require((folder/(FILES[i-1]+suffix)).read_bytes()==result,'second export differs')
                 how=compare_pair(first,curr,kind)
                 counts.append(how)
                 print('OBJECT_PAIR',product,kind,how,'offset',section(curr,kind)['offset'],
                       'code',section(curr,kind)['bytes'],'archive',sha(result))
+    require(len(counts)==4,'missing project comparisons')
     print('OBJECT_REPLAY_PASS',len(counts),'pairs',counts.count('module-hash-only'),'module hash only')
     return counts
 

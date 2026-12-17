@@ -26,7 +26,7 @@ jobs:
           name: simulator-only
           run-id: ${{ inputs.source_run }}
           github-token: ${{ github.token }}
-      - name: Build the two built-in samples twice in a new M4 simulator
+      - name: Build a seed file then issue two project builds each for Orchard and Pulse
         env:
           TARGET_RUNTIME: ${{ inputs.runtime }}
         shell: bash
