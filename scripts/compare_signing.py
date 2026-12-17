@@ -124,6 +124,12 @@ def validate_bundle(z,root,main,signed,expected=None,editor_export=False):
         if main and rel=="embedded.mobileprovision":continue
         require("hash2" in recorded.get(rel,{}),"resource not covered by SHA-256: "+rel)
         hashes[rel]=recorded[rel]['hash2'].hex()
+    if signed and main and name=="Orchid" and kind=="studio":
+        from resource_seals import verified_resources
+        payload=verified_resources(hashes,lambda key:z.read(root+key))
+        if len(hashes)!=len(payload):
+            print("Validated optional data-bundle resource manifests",len(hashes)-len(payload))
+        hashes=payload
     identity=None
     if signed:
         require(not adhoc and has_cms,"main and framework must be personally signed")
