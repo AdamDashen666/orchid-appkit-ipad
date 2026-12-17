@@ -1,0 +1,36 @@
+NSObject +alloc +new -init -respondsToSelector: -orchidAbsentControl:
+NSApplication +sharedApplication -delegate -setDelegate: -run -stop: -finishLaunching -terminate: -mainMenu -setMainMenu: -windows -mainWindow -keyWindow -activateIgnoringOtherApps: -isActive -setActivationPolicy: -sendAction:to:from: -sendEvent: -nextEventMatchingMask:untilDate:inMode:dequeue: -runModalForWindow: -stopModal -beginSheet:modalForWindow:modalDelegate:didEndSelector:contextInfo: -endSheet: -presentError: -replyToApplicationShouldTerminate:
+NSAlert -init -messageText -setMessageText: -informativeText -setInformativeText: -setAlertStyle: -addButtonWithTitle: -buttons -runModal -beginSheetModalForWindow:completionHandler: -accessoryView -setAccessoryView: -window
+NSWindow -initWithContentRect:styleMask:backing:defer: -setTitle: -title -setContentView: -contentView -frame -setFrame:display: -contentLayoutRect -center -makeKeyAndOrderFront: -orderFront: -orderOut: -close -delegate -setDelegate: -isVisible -setReleasedWhenClosed: -firstResponder -makeFirstResponder: -screen -windowController -beginSheet:completionHandler: -endSheet:returnCode: -setToolbar: -toolbar
+NSWindowController -initWithWindow: -window -setWindow: -showWindow: -close -document -setDocument:
+NSResponder -nextResponder -setNextResponder: -acceptsFirstResponder -becomeFirstResponder -resignFirstResponder -undoManager -keyDown: -performKeyEquivalent: -tryToPerform:with:
+NSView -initWithFrame: -frame -setFrame: -bounds -setBounds: -addSubview: -removeFromSuperview -subviews -superview -window -identifier -setIdentifier: -setHidden: -isHidden -setNeedsLayout: -layout -layoutSubtreeIfNeeded -setNeedsDisplay: -drawRect: -convertPoint:fromView: -setTranslatesAutoresizingMaskIntoConstraints: -addConstraint: -setAutoresizingMask: -isFlipped -hitTest:
+NSViewController -initWithNibName:bundle: -view -setView: -loadView -viewDidLoad -title -setTitle: -representedObject -setRepresentedObject:
+NSControl -setAction: -action -setTarget: -target -setEnabled: -isEnabled -setStringValue: -stringValue -setFont: -font -sendAction:to:
+NSButton +buttonWithTitle:target:action: -title -setTitle: -setBezelStyle: -setButtonType: -state -setState: -performClick:
+NSColor +labelColor +textColor +controlAccentColor +whiteColor +blackColor +colorWithSRGBRed:green:blue:alpha: -setFill -CGColor -colorWithAlphaComponent:
+NSFont +systemFontOfSize: +boldSystemFontOfSize: +monospacedSystemFontOfSize:weight: +fontWithName:size: -fontName -pointSize
+NSImage +imageNamed: +imageWithSystemSymbolName:accessibilityDescription: -initWithContentsOfFile: -size -setSize: -setTemplate:
+NSImageView -image -setImage: -setImageScaling:
+NSMenu -initWithTitle: -addItem: -addItemWithTitle:action:keyEquivalent: -itemArray -itemAtIndex: -removeAllItems -setDelegate: -update
+NSMenuItem +separatorItem -initWithTitle:action:keyEquivalent: -title -setTitle: -action -setAction: -target -setTarget: -setEnabled: -submenu -setSubmenu: -setKeyEquivalent:
+NSEvent -type -locationInWindow -keyCode -characters -modifierFlags -window -timestamp
+NSScreen +mainScreen +screens -frame -visibleFrame -backingScaleFactor
+NSRunningApplication +currentApplication -isActive -activateWithOptions: -bundleIdentifier
+NSWorkspace +sharedWorkspace -openURL: -activateFileViewerSelectingURLs: -notificationCenter
+NSOpenPanel +openPanel -setCanChooseFiles: -setCanChooseDirectories: -setAllowsMultipleSelection: -URLs -beginWithCompletionHandler: -runModal
+NSSavePanel +savePanel -URL -setNameFieldStringValue: -setAllowedContentTypes: -setDirectoryURL: -beginWithCompletionHandler: -beginSheetModalForWindow:completionHandler: -runModal
+NSSearchField -setPlaceholderString: -setDelegate: -stringValue -setStringValue: -setSendsSearchStringImmediately:
+NSPopUpButton -initWithFrame:pullsDown: -addItemsWithTitles: -removeAllItems -indexOfSelectedItem -selectItemAtIndex: -titleOfSelectedItem
+NSScrollView -documentView -setDocumentView: -setHasVerticalScroller: -setHasHorizontalScroller: -contentView -contentSize
+NSSplitView -setVertical: -setDividerStyle: -adjustSubviews -setPosition:ofDividerAtIndex: -arrangedSubviews
+NSTableView -addTableColumn: -setDelegate: -setDataSource: -reloadData -selectedRow -selectedRowIndexes -selectRowIndexes:byExtendingSelection: -rowAtPoint: -makeViewWithIdentifier:owner: -setHeaderView: -setRowHeight: -scrollRowToVisible:
+NSOutlineView -outlineTableColumn -setOutlineTableColumn: -expandItem: -collapseItem: -itemAtRow: -rowForItem: -reloadItem:
+NSTableColumn -initWithIdentifier: -identifier -setWidth: -width -setTitle:
+NSTableCellView -textField -setTextField: -imageView -setImageView: -objectValue
+NSTextField +labelWithString: +textFieldWithString: -setTextColor: -setEditable: -setSelectable: -setPlaceholderString: -setDelegate: -stringValue
+NSTextView -string -setString: -textStorage -layoutManager -textContainer -selectedRange -setSelectedRange: -setFont: -setTextColor: -setEditable: -setSelectable: -setRichText: -setAllowsUndo: -insertText:replacementRange: -scrollRangeToVisible: -setDelegate: -didChangeText -shouldChangeTextInRange:replacementString:
+NSDocumentController +sharedDocumentController -documents -openDocumentWithContentsOfURL:display:completionHandler: -newDocument: -openDocument:
+NSDocument -fileURL -setFileURL: -displayName -makeWindowControllers -showWindows -saveDocument: -isDocumentEdited -close
+NSToolbar -initWithIdentifier: -setDelegate: -items -setVisible:
+OrchidAbsentControl +new -init
