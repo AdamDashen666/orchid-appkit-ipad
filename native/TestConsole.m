@@ -28,10 +28,23 @@ int main(void) {
         if (orchidConsoleText(actual).length!=0) return 4;
         for (NSString *verbatim in @[[actual stringByAppendingString:@" error: diagnostic\n"],
             [actual stringByReplacingOccurrencesOfString:NSProcessInfo.processInfo.processName withString:@"AnotherProcess"],
-            [actual substringToIndex:actual.length-2],[@"warning: " stringByAppendingString:line],
+            [@"warning: " stringByAppendingString:line],
             [actual stringByReplacingOccurrencesOfString:@"+[UIFont" withString:@"-[UIFont"]])
             if (![orchidConsoleText(verbatim) isEqual:verbatim]) return 5;
-        puts("CONSOLE_DIAGNOSTICS_PASS 20");
+        NSString *cut=[actual substringToIndex:NSMaxRange([actual rangeOfString:@" All sy"])];
+        for (NSString *partial in @[cut,[actual substringToIndex:actual.length-2],
+            [actual substringToIndex:[actual rangeOfString:@" All sy"].location],
+            [actual substringToIndex:NSMaxRange([actual rangeOfString:@" CTFontCreate"])]]) {
+            if (![orchidConsoleText([before stringByAppendingString:partial]) isEqual:before]) return 6;
+        }
+        if (![orchidConsoleText([line stringByAppendingString:cut]) isEqual:@""]) return 7;
+        for (NSString *verbatim in @[[cut stringByAppendingString:@" error: diagnostic"],
+            [cut stringByAppendingString:@"\n"], [cut stringByAppendingString:after],
+            [cut stringByReplacingOccurrencesOfString:@"PingFang" withString:@"Unknown"],
+            [cut stringByReplacingOccurrencesOfString:NSProcessInfo.processInfo.processName withString:@"AnotherProcess"],
+            [@"warning: " stringByAppendingString:cut]])
+            if (![orchidConsoleText(verbatim) isEqual:verbatim]) return 8;
+        puts("CONSOLE_DIAGNOSTICS_PASS 30");
 #else
         puts("CONSOLE_DIAGNOSTICS_PASS 10");
 #endif

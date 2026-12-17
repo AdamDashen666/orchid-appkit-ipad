@@ -87,7 +87,7 @@ def replay(folder,reference=None):
         device,_=device_reference(ipa)
         require(device['build']==expected['build'] and device['specs']==expected['specs'] and
             device['components']['Orchid']==expected['components']['Orchid'],'device rules or main program differs')
-        checks=20 if refined else 10
+        checks=30 if refined else 10
         require((folder/'console-tests.txt').read_text().strip()==f'CONSOLE_DIAGNOSTICS_PASS {checks}','no diagnostic controls')
     else:
         require((folder/'identity.log').is_file(),'missing primary editor or independent repeat')
