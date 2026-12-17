@@ -5,6 +5,16 @@ sys.path.insert(0,str(Path('native/swbuild').resolve()))
 from verify_swbuild import REV,PINS,digest
 from check_ipa import require
 
+# SwiftPM's newer build system seals its own resource-only bundles for
+# Simulator. Never take a signature as permission to include an executable.
+SEALS={'CodeDirectory':4096,'CodeRequirements':4096,'CodeResources':512*1024,'CodeSignature':0}
+def resource_file(p,n):
+    if not re.fullmatch(r'SwiftBuild_[a-zA-Z0-9_]+\.bundle',p.parts[1]):return False
+    if '_CodeSignature' in p.parts:
+        return (p.parts[0]=='iphonesimulator' and len(p.parts)==4 and p.parts[2]=='_CodeSignature' and
+                p.name in SEALS and 0<=n<=SEALS[p.name] and (n==0)==(p.name=='CodeSignature'))
+    return p.suffix in ('.strings','.plist','.xcspec','.xcbuildrules')
+
 def receive(package,expected,target):
     require(re.fullmatch('[a-f0-9]{64}',expected) and digest(package.read_bytes())==expected,'unexpected build service archive')
     require(not target.exists(),'refusing to mix two build service archives')
@@ -21,7 +31,7 @@ def receive(package,expected,target):
             rel=PurePosixPath(*p.parts[1:])
             allowed=['Frameworks/OrchidPlan.framework/OrchidPlan','Frameworks/OrchidPlan.framework/Info.plist',
                      'Frameworks/OrchidPlan.framework/_CodeSignature/CodeResources','SwiftBuild-Notices.txt']
-            resource=re.fullmatch('SwiftBuild_[a-zA-Z0-9_]+\\.bundle',p.parts[1]) and p.suffix in ('.strings','.plist','.xcspec','.xcbuildrules')
+            resource=resource_file(p,f.size)
             require(rel.as_posix() in allowed or resource,'unrecognized service file '+str(rel))
             path=target.joinpath(*p.parts)
             require(target.resolve() in path.resolve().parents and not path.exists(),'invalid workspace')
@@ -41,6 +51,18 @@ def check(root,meta,device):
     require(digest((root/'SwiftBuild-Notices.txt').read_bytes())==expected['notices'] and
             REV in (root/'SwiftBuild-Notices.txt').read_text(encoding='utf8'),'missing dependency notice')
     require(len(expected['specs'])==132 and expected['specs']=={p.relative_to(root).as_posix():digest(p.read_bytes()) for p in root.rglob('*.xcspec')},'changed specs')
+    resources=sorted(root.glob('SwiftBuild_*.bundle'))
+    require(len(resources)==8,'unexpected resource bundle count')
+    sealed=0
+    for entry in resources:
+        require('CFBundleExecutable' not in plistlib.loads((entry/'Info.plist').read_bytes()),'executable in data bundle')
+        seal=entry/'_CodeSignature'
+        if seal.exists():
+            require(not device and {s.name for s in seal.iterdir()}==set(SEALS),'incomplete resource seal')
+            subprocess.run(['codesign','--verify','--strict',entry],check=True)
+            sealed+=1
+    require(sealed in (0,len(resources)),'inconsistent resource signing')
+    print('STUDIO_BUNDLES',sdk,len(resources),sealed)
     subprocess.run(['codesign','--verify','--strict',fw],check=True)
     print('STUDIO_PACKAGE_CHECK',sdk,expected['binary'],len(expected['specs']))
 

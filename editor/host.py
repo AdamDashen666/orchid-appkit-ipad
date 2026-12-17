@@ -74,4 +74,12 @@ replace('    [gRootVC.view addSubview:v];','''    if (!panes) {
     [panes addArrangedSubview:v];''')
 replace('gRootVC.view.backgroundColor = UIColor.blackColor;', 'gRootVC.view.backgroundColor = UIColor.whiteColor;')
 replace('    gRootVC = [ShimViewController new];','    self.window.overrideUserInterfaceStyle=UIUserInterfaceStyleLight;\n    gRootVC = [ShimViewController new];')
-Path(sys.argv[1]).write_text(source+'\n'+Path('editor/Controls.m').read_text(encoding='utf-8')+'\n'+Path('editor/Text.m').read_text(encoding='utf-8'),encoding='utf-8')
+# Do not silently accept a modal prompt. The asynchronous path must wait
+# for a real selection. Keep the upstream tree unmodified.
+start=source.index('// MARK: NSAlert')
+end=source.index('@end',source.index('@implementation NSAlert',start))+4
+source=source[:start]+source[end:]
+for unit in ('editor/Controls.m','editor/Text.m','launch/AlertBridge.m'):
+    source+='\n'+Path(unit).read_text(encoding='utf-8')
+assert source.count('@implementation NSAlert')==1 and 'NSAlertFirstButtonReturn' not in source
+Path(sys.argv[1]).write_text(source,encoding='utf-8')

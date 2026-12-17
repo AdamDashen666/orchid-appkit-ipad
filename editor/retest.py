@@ -11,6 +11,13 @@ def check(folder,reference=None):
     if size:=os.environ.get('ORCHID_M4_INCHES'):assert size+'-inch' in selected['device']
     if version:=os.environ.get('ORCHID_RUNTIME'):assert version==selected['runtime']
     assert 'ORCHID READY' in read('start.stderr')
+    if 'ORCHID_CLOSE_SHEET_PASS' in read('ui.log') or (reference and (reference/'Save-Copy.png').exists()):
+        assert read('ui.log').count('ORCHID_CLOSE_SHEET_PASS')==1
+        assert read('Draft-03.swift')=='let left = 1' and read('Draft-04.swift')=='let right = 2'
+        for item in ['Keep-Changes','Save-Copy','Components']:
+            pic=(folder/(item+'.png')).read_bytes()
+            assert pic.startswith(b'\x89PNG\r\n\x1a\n') and len(pic)>12000,item
+        print('ASYNC_CLOSE_CONFIRMED',selected)
     if 'ORCHID_COMPONENTS_PASS' in read('ui.log') or (reference and (reference/'component-reference.json').exists()):
         sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
         from verify_components import replay

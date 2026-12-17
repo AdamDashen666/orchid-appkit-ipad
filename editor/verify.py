@@ -59,6 +59,8 @@ def verify(folder,ui=True):
     print("checked",len(new),"dylib loads including weak imports")
     print("IPA SHA256",hashlib.sha256(ipa.read_bytes()).hexdigest())
     if not ui:return
+    if build>=26:
+        require('ORCHID_CLOSE_SHEET_PASS' in (folder/'ui.log').read_text(encoding='utf8'),'missing sheet check')
     if build>=25:
         from verify_components import replay
         replay(folder)

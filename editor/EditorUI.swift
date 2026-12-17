@@ -260,6 +260,31 @@ final class EditorUI: XCTestCase {
         print("ORCHID_DIRTY_GUARD_PASS")
         saves.element(boundBy:1).tap()
         XCTAssertTrue(feedback.element(boundBy:1).label.contains("原文件已变动"))
+        #if ORCHID_CLOSE_SHEET
+        func answer(_ text:String, _ screenshot:String) {
+            app.buttons.matching(identifier:"split").element(boundBy:1).tap()
+            let sheet=app.alerts.firstMatch
+            XCTAssertTrue(sheet.waitForExistence(timeout:8))
+            XCTAssertTrue(sheet.staticTexts["第二栏有未保存的更改"].exists)
+            XCTAssertTrue(sheet.buttons["继续编辑"].exists && sheet.buttons["存副本并收起"].exists)
+            capture(screenshot)
+            sheet.buttons[text].tap()
+            let gone=XCTNSPredicateExpectation(predicate:NSPredicate(format:"exists == false"),object:sheet)
+            XCTAssertEqual(XCTWaiter.wait(for:[gone],timeout:7),.completed)
+        }
+        answer("继续编辑","Keep-Changes")
+        XCTAssertEqual(panes.count,2)
+        XCTAssertEqual(feedback.element(boundBy:1).label,"编辑已保留")
+        XCTAssertEqual(left.value as? String,"let left = 1")
+        XCTAssertEqual(right.value as? String,"let right = 2")
+        capture("Split")
+        answer("存副本并收起","Save-Copy")
+        expect("副本已保存 · Draft-04.swift")
+        XCTAssertEqual(panes.count,1)
+        XCTAssertEqual(editor.value as? String,"let left = 1")
+        print("ORCHID_CLOSE_SHEET_PASS")
+        print("SPLIT_CONFLICT_PASS")
+        #else
         app.buttons.matching(identifier:"split").element(boundBy:1).tap()
         XCTAssertEqual(panes.count,2)
         app.buttons.matching(identifier:"copy").element(boundBy:1).tap()
@@ -268,6 +293,7 @@ final class EditorUI: XCTestCase {
         print("SPLIT_CONFLICT_PASS")
         capture("Split")
         app.buttons.matching(identifier:"split").element(boundBy:1).tap()
+        #endif
         tap("new")
         editor.tap()
         editor.typeText("let answer: String = 42")

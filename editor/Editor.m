@@ -572,6 +572,7 @@ static BOOL desktopSmoke(void) {
 @interface EditorDelegate : NSObject <NSApplicationDelegate, WindowActions>
 @property(strong) NSWindow *second;
 @property(strong) NSWindow *window;
+@property(strong) NSAlert *closeQuestion;
 @end
 @implementation EditorDelegate
 - (NSString *)dirtySibling:(id)sender {
@@ -579,10 +580,48 @@ static BOOL desktopSmoke(void) {
     Desk *other=(Desk *)(self.window.contentView==sender?self.second.contentView:self.window.contentView);
     return other.dirty?other.store.path:nil;
 }
+- (void)askToClose:(Desk *)other {
+    if (self.closeQuestion || !self.second || self.second.contentView!=other) return;
+    if (other.importing || other.nativeBusy || other.runner.busy) { [other update:@"请等待任务完成"]; return; }
+    NSInteger revision=other.revision;
+    NSString *snapshot=[other.text.string copy];
+    NSAlert *question=[NSAlert new];
+    self.closeQuestion=question;
+    question.messageText=@"第二栏有未保存的更改";
+    question.informativeText=@"可以先存一份新副本再收起这一栏。原文件会保留。";
+    [question addButtonWithTitle:@"继续编辑"];
+    [question addButtonWithTitle:@"存副本并收起"];
+    __weak typeof(self) weakSelf=self;
+    [question beginSheetModalForWindow:self.second completionHandler:^(NSModalResponse response){
+        EditorDelegate *owner=weakSelf;
+        if (!owner || owner.closeQuestion!=question) return;
+        owner.closeQuestion=nil;
+        if (owner.second.contentView!=other || !other.dirty) return;
+        if (response!=NSAlertSecondButtonReturn) {
+            [other update:@"编辑已保留"];
+            return;
+        }
+        if (other.revision!=revision || ![snapshot isEqual:other.text.string] ||
+            other.nativeBusy || other.importing || other.runner.busy) {
+            [other update:@"内容或任务已变动，编辑已保留"];
+            return;
+        }
+        NSString *name=[other.store create:snapshot];
+        if (!name) { [other update:other.store.failure];return; }
+        other.dirty=NO;
+        [owner toggleSecond];
+        [(Desk *)owner.window.contentView update:[@"副本已保存 · " stringByAppendingString:name]];
+    }];
+}
 - (void)toggleSecond {
+    if (self.closeQuestion) return;
     Desk *first=(Desk *)self.window.contentView;
     if (self.second) {
         Desk *other=(Desk *)self.second.contentView;
+        if (other.dirty && (NSClassFromString(@"OrchidComponentCheck") || !NSClassFromString(@"UIApplication"))) {
+            [self askToClose:other];
+            return;
+        }
         if (![other canSwitch]) return;
         [other.runner dispose];
         [self.second orderOut:nil];
