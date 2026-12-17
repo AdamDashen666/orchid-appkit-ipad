@@ -95,9 +95,15 @@ def test(tag,mode,executables):
             build=[struct.unpack_from('<III',raw,off+8) for cmd,off,size in commands(raw) if cmd==0x32 and size>=24]
             entry['buildVersions']=build
             return entry
+        # The newer build system prints the swiftc driver invocation instead
+        # of the child clang invocation. Keep the evidence types separate.
         link=[v for v in lines if '/clang ' in v and '--target='+target in v and 'Article' in v]
-        entry.update(sha=digest(binary),linkJobs=len(link),
-            targetSDK=any('--sysroot '+path in v for v in link),explicitRoot=any('-isysroot '+path in v for v in link))
+        driver=[v for v in lines if '/swiftc ' in v and '-target '+target in v and
+            '-o ' in v and '/Article ' in v+' ' and '-emit-executable' in v]
+        entry.update(sha=digest(binary),linkJobs=len(link),driverJobs=len(driver),
+            targetSDK=any('--sysroot '+path in v for v in link),explicitRoot=any('-isysroot '+path in v for v in link),
+            driverSDK=any('-sdk '+path in v and '-Xclang-linker -isysroot -Xclang-linker '+path in v for v in driver),
+            deprecated=any('--build-system native' in v and 'deprecated' in v for v in lines))
         if tag=='sim':
             executables[mode]=binary
     print('SDK_RESULT',tag,mode,entry['status'],entry['warning'],entry.get('platform'),flush=True)
@@ -114,8 +120,10 @@ def main():
         (out/'sdk.json').write_text(json.dumps(data,indent=2)+'\n')
     save()
     (out/'swift-build-help.txt').write_text(cli('xcrun','swift','build','--help',timeout=180))
-    modes=(['plain','native','native-root','native-tool','tool','clang','toolclang','both','via-driver','swiftbuild']
-           if os.environ.get('SDK_COMPARE')=='linker' else ['plain','link','xcrun','sdkenv','explicit','driver'])
+    approach=os.environ.get('SDK_COMPARE','initial')
+    modes={'confirmed':['native-root','clang'],
+        'linker':['plain','native','native-root','native-tool','tool','clang','toolclang','both','via-driver','swiftbuild'],
+        'initial':['plain','link','xcrun','sdkenv','explicit','driver']}[approach]
     executables={}
     for mode in modes:
         for tag in ['sim','device']:
@@ -135,13 +143,17 @@ def main():
             entry['answer']=answer
             print('SDK_RUNTIME',mode,answer,flush=True)
             save()
-        clean=[mode for mode in modes if all(r['status']==0 and r['warning']==0 and r.get('targetSDK')
+        clean=[mode for mode in modes if all(r['status']==0 and r['warning']==0 and
+            ((r.get('targetSDK') and r.get('explicitRoot')) or r.get('driverSDK'))
             for r in (data['results'][mode+'-'+tag] for tag in ['sim','device']))]
         data['clean']=clean
         save()
         print('SDK_CLEAN',*clean)
         print('SDK_MATRIX_COMPLETE',len(data['results']))
-        require(all(data['results']['plain-'+t]['status']==0 for t in ['sim','device']),'baseline failed')
+        if approach=='confirmed':
+            require(clean==modes and set(executables)==set(modes),'unverified linker selection')
+        else:
+            require(all(data['results']['plain-'+t]['status']==0 for t in ['sim','device']),'baseline failed')
         require(not any('rejected' in r for r in data['results'].values()),'review untrusted product metadata')
     finally:
         run('xcrun','simctl','shutdown',device)

@@ -4,7 +4,7 @@ on:
     inputs:
       approach:
         type: choice
-        options: [linker, initial]
+        options: [confirmed, linker, initial]
         default: linker
       target:
         default: macos-26
