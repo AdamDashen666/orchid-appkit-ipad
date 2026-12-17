@@ -27,7 +27,7 @@ def validate(data,preflight=None,log=None):
         require(len(stored)>=7,'missing preflight reference')
     rows=data['observations']
     versions=data['originals']
-    require(len(versions) in [1,2] and '(M4)' in data['device']['device'],'unexpected test inputs')
+    require((len(versions) in [1,2] or set(versions)=={'27.1','27.2','27.3'}) and '(M4)' in data['device']['device'],'unexpected test inputs')
     require([(r['version'],r['name']) for r in rows]==[('control',s) for s in CONTROLS]+
             [(version,s) for version in versions for s in LIBRARIES],'wrong framework sequence')
     for v,b in versions.items():

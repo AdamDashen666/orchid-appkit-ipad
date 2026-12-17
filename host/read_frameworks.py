@@ -20,8 +20,17 @@ def main():
     require('IOSSIMULATOR' in cli('xcrun','vtool','-show-build',probe),'unexpected loader platform')
     samples=[('control',WORK/name) for name in CONTROLS]
     sources={}
-    for app in dict.fromkeys((base,newest())):
+    apps=list(dict.fromkeys((base,newest())))
+    installed=sorted({q.resolve() for q in Path('/Applications').glob('Xcode*.app')
+                      if (q/'Contents/MacOS/Xcode').is_file()})
+    print('FRAMEWORK_INVENTORY',[(p.name,app_version(p)) for p in installed],flush=True)
+    if app_version(base).startswith('27.') and not any(app_version(p)=='27.2' for p in apps):
+        variants=[p for p in installed if app_version(p)=='27.2']
+        if len(variants)==1:apps.append(variants[0])
+        else:print('FRAMEWORK_NO_UNIQUE_27_2',len(variants),flush=True)
+    for app in apps:
         version=app_version(app)
+        require(version not in sources,'duplicate version, require independent build ID')
         root=app/'Contents'
         require(app.parent==Path('/Applications') and app.name.startswith('Xcode') and
                 plistlib.loads((root/'Info.plist').read_bytes())['CFBundleIdentifier']=='com.apple.dt.Xcode','unknown app')

@@ -5,6 +5,7 @@ from pathlib import Path
 import argparse, csv, hashlib, json, re
 
 VERSIONS = ('16.4', '26.3', '26.6', '27.1', '27.2')
+TESTED_INSTALL_VERSIONS = VERSIONS + ('27.3',)
 STOCK = 'com.apple.dt.Xcode'
 PROBE = 'org.localtest.macprobe'
 MISMATCH = ('identifier prefix', 'Mismatched bundle IDs.')
@@ -41,7 +42,7 @@ def verify_result(row, name, positive=True):
                 windowCallback=row.get('windowCallback','not instrumented'))
 
 def verify_install(d):
-    require(d['version'] in VERSIONS and 'iPad Pro' in d['device'] and '(M4)' in d['device'], 'unexpected fixture')
+    require(d['version'] in TESTED_INSTALL_VERSIONS and 'iPad Pro' in d['device'] and '(M4)' in d['device'], 'unexpected fixture')
     require(d['platforms']==['MacOSX'] and 'arm64' in d['archs'] and d['principalClass']=='IDEApplication' and d['mainNib']=='MainMenu', 'stock Mac metadata')
     require(sha(d['initialSHA256']) and d['initialSHA256']==d['finalSHA256'], 'stock executable changed')
     rows=[]
