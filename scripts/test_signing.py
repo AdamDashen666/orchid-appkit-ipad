@@ -23,6 +23,9 @@ def main(path):
         engine="Frameworks/OrcCC.framework/OrcCC"
         if "Payload/Orchid.app/"+engine in z.namelist():
             cases.append((engine,"resource integrity mismatch"))
+        service="Frameworks/OrchidPlan.framework/OrchidPlan"
+        if "Payload/Orchid.app/"+service in z.namelist():
+            cases.append((service,"resource integrity mismatch"))
         for index,(name,reason) in enumerate(cases):
             variant=Path(td)/("negative-"+str(index)+".ipa")
             with zipfile.ZipFile(variant,"w",compression=zipfile.ZIP_STORED) as dest:

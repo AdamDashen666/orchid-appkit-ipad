@@ -25,6 +25,9 @@ def verify(folder,ui=True):
     with zipfile.ZipFile(ipa) as z:
         after=z.read("Payload/Orchid.app/Orchid")
         build=int(plistlib.loads(z.read("Payload/Orchid.app/Info.plist"))["CFBundleVersion"])
+        if build>=24:
+            from studio_records import verify_pair
+            verify_pair(folder)
         import json, gzip
         root="Payload/Orchid.app/Compiler/"
         lock=json.loads(z.read(root+"toolchain.lock.json"))
@@ -56,6 +59,9 @@ def verify(folder,ui=True):
     print("checked",len(new),"dylib loads including weak imports")
     print("IPA SHA256",hashlib.sha256(ipa.read_bytes()).hexdigest())
     if not ui:return
+    if build>=24:
+        from studio_records import check as validate_studio
+        require(validate_studio(folder)==(6,10),'incomplete Swift Build audit')
     require("DESKTOP_APPKIT_PASS" in (folder/"desktop-run.log").read_text(encoding="utf-8"),"Mac AppKit test incomplete")
     log=(folder/"ui.log").read_text(encoding="utf-8")
     start=(folder/"start.stderr").read_text(encoding="utf-8")

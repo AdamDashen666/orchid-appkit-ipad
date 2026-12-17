@@ -72,7 +72,7 @@ def validate_bundle(z,root,main,signed,expected=None,editor_export=False):
     name=plist["CFBundleExecutable"]
     require(name==expected,"wrong executable")
     b=z.read(root+name)
-    kind="Orchard" if editor_export else name if name in ("Orchard","Pulse","OrcCC","OrchidNative","OrchidCheck","OrchidOne","OrchidTwo","OrchidBuild","OrchidForge") else "shim"
+    kind="Orchard" if editor_export else name if name in ("Orchard","Pulse","OrcCC","OrchidNative","OrchidCheck","OrchidOne","OrchidTwo","OrchidBuild","OrchidForge","OrchidPlan") else "shim"
     ent,adhoc,has_cms=inspect(b,main,kind)
     require(struct.unpack_from("<I",b,12)[0]==(2 if main else 6),"unexpected Mach-O file type")
     require(plist.get("CFBundlePackageType")==("APPL" if main else "FMWK"),"unexpected package type")
@@ -152,6 +152,9 @@ def snapshot(path,signed=False,device=None,editor_export=False):
             frameworks={"OrchidForge":["OrcCC"],"OrchidBuild":[],"OrchidCheck":["OrchidOne","OrchidTwo"],"Orchard":[],"Pulse":[],"Orchid":["AppKitShim"],"OrchidNative":["OrcCC"],"MacProbe":["AppKitShim"]}[exe]
         if exe=="MacProbe" and info.get("NSPrincipalClass")=="LocalStudioApplication": frameworks.append("StudioKit")
         if exe=="Orchid" and root+"Frameworks/OrcCC.framework/Info.plist" in names: frameworks.append("OrcCC")
+        if exe=="Orchid" and int(info["CFBundleVersion"])>=24:
+            require("OrcCC" in frameworks and info["MinimumOSVersion"]=="18.0","incomplete studio app")
+            frameworks.append("OrchidPlan")
         expected={f+".framework" for f in frameworks}
         sub=root+"Frameworks/"
         require({n[len(sub):].split("/")[0] for n in names if n.startswith(sub) and not n.endswith("/")}==expected,"unexpected framework list")

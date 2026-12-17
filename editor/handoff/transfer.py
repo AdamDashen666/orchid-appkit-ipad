@@ -36,9 +36,11 @@ def extract(archive,expected):
         original=files.extractfile('out/simulator-sha256.txt').read()
     (out/'simulator-sha256.txt').write_bytes(original)
     inputs={row.split()[1]:row.split()[0] for row in original.decode().splitlines()}
-    for p in ['Orchid','Frameworks/AppKitShim.framework/AppKitShim','Frameworks/OrcCC.framework/OrcCC']:
-        require(inputs[(client/p).relative_to(Path.cwd()).as_posix()]==digest(client/p),'editor identity')
     version=plistlib.loads((client/'Info.plist').read_bytes())['CFBundleVersion']
+    paths=['Orchid','Frameworks/AppKitShim.framework/AppKitShim','Frameworks/OrcCC.framework/OrcCC']
+    if int(version)>=24:paths.append('Frameworks/OrchidPlan.framework/OrchidPlan')
+    for p in paths:
+        require(inputs[(client/p).relative_to(Path.cwd()).as_posix()]==digest(client/p),'editor identity')
     require(int(version)>=20,'editor lacks NSOpenPanel')
     print('HANDOFF_SAME_EDITOR',version,expected,flush=True)
 
@@ -155,6 +157,8 @@ def main():
         (out/'events.log').write_text(log.stdout)
         require(rc==0,'editor UI test failed')
         target=docs(device,'orchideditor')
+        if (client/'Frameworks/OrchidPlan.framework').is_dir():
+            subprocess.run([sys.executable,'editor/studio_records.py',out,'--capture',target.parent,'--external','--negative'],check=True)
         compare(docs(device,'orchidorigin'),target)
         export(device,target)
         require(runui(device,'RebuiltChildUI',False,['Updated-52'])==0,'imported application did not launch')

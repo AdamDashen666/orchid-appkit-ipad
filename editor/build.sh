@@ -35,6 +35,11 @@ for sdk in iphonesimulator iphoneos; do
   for name in Font Color Image; do
     aliases+=(-Xlinker -alias -Xlinker "_OBJC_CLASS_\$_Studio$name" -Xlinker "_OBJC_CLASS_\$_NS$name")
   done
+  if [[ "${ORCHID_STUDIO:-}" = 1 ]]; then
+    aliases+=(-DORCHID_STUDIO=1)
+    ditto "work/studio/$sdk" "$app"
+    codesign --verify --strict "$app/Frameworks/OrchidPlan.framework"
+  fi
   xcrun --sdk "$sdk" clang "${aliases[@]}" -fobjc-arc -target "$target" -dynamiclib -install_name @rpath/AppKitShim.framework/AppKitShim -framework UIKit -framework UniformTypeIdentifiers -framework QuartzCore -framework Foundation -framework Metal -framework CoreGraphics -framework GameController work/Host.m native/Build.m native/Archive.m -lz -o "$fw/AppKitShim"
   mkdir -p "$app/Native"
   python3 native/layout.py "$app/Native" "$sdk" --editor --standard

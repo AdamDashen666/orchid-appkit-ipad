@@ -11,6 +11,11 @@ def check(folder,reference=None):
     if size:=os.environ.get('ORCHID_M4_INCHES'):assert size+'-inch' in selected['device']
     if version:=os.environ.get('ORCHID_RUNTIME'):assert version==selected['runtime']
     assert 'ORCHID READY' in read('start.stderr')
+    if 'OrchidPlan.framework/OrchidPlan' in read('simulator-sha256.txt'):
+        from studio_records import check as verify_studio
+        print('STUDIO_REPLAY',verify_studio(folder))
+        for marker in ['ORCHID_STUDIO_PASS Orchard','ORCHID_STUDIO_ERROR_PASS Orchard','ORCHID_STUDIO_PASS Pulse']:
+            assert marker in read('ui.log'),marker
     check_runtime(read('start.stderr'))
     for marker in ('UI','SYNC','NATIVE','PULSE','RECOVERY','SOURCEKIT','TESTING','STOP','FOUNDATION','EXPORT','NATIVE_DIAGNOSTIC'):
         assert 'ORCHID_'+marker+'_PASS' in read('ui.log'),marker
@@ -40,7 +45,7 @@ def check(folder,reference=None):
     if reference:
         assert (reference/'simulator-sha256.txt').read_bytes()==(folder/'simulator-sha256.txt').read_bytes()
         assert (reference/'TrailStats-01.wasm').read_bytes()==(folder/'TrailStats-01.wasm').read_bytes()
-        assert read('identity.log').count(': OK')==5
+        assert read('identity.log').count(': OK')==(6 if 'OrchidPlan.framework/OrchidPlan' in read('simulator-sha256.txt') else 5)
         for name in ('Orchard-01.ipa','Orchard-02.ipa','Orchard-03.ipa','Pulse-01.ipa'):
             product=name.split('-')[0]
             assert check_export(folder/name,False,product)==check_export(reference/name,False,product)

@@ -34,7 +34,12 @@ def inspect(folder,editor=None,emulate=False):
     selected=load('selected.json')
     require('iPad Pro' in selected['device'] and '(M4)' in selected['device'],'wrong simulator profile')
     hashes=read('simulator-sha256.txt')
-    require(len(re.findall(r'^[0-9a-f]{64}  work/.*$',hashes,re.M))==5,'missing binary fingerprints')
+    studio='OrchidPlan.framework/OrchidPlan' in hashes
+    require(len(re.findall(r'^[0-9a-f]{64}  work/.*$',hashes,re.M))==(6 if studio else 5),'missing binary fingerprints')
+    if studio:
+        sys.path.insert(0,str(Path(__file__).resolve().parent.parent))
+        from studio_records import check as validate_studio
+        require(validate_studio(folder,True)==(1,2),'external project service audit')
     if editor is not None:
         require(hashes==(editor/'simulator-sha256.txt').read_text(encoding='utf8'),'different editor')
     log=read('handoff.log')
@@ -45,7 +50,7 @@ def inspect(folder,editor=None,emulate=False):
     events=read('events.log')
     require(re.search(r'^HANDOFF_SAME_EDITOR (?:2[0-9]|[3-9][0-9]) [a-f0-9]{64}$',log,re.M),'unknown input archive')
     ordered(log,['INSTALL_OWN_CONFIRMED org.localtest.orchidorigin 1 ',
-                 'INSTALL_OWN_CONFIRMED org.localtest.orchideditor 3 '+hashes.split()[0],
+                 'INSTALL_OWN_CONFIRMED org.localtest.orchideditor '+('4 ' if studio else '3 ')+hashes.split()[0],
                  'HANDOFF_ISOLATED 6 5','INSTALL_OWN_CONFIRMED org.localtest.orchidchild 1 ','HANDOFF_VERIFIED'])
     ordered(ui,['FILES_SELECT DailyMeasure','HANDOFF_COPY_EDIT_PASS 42 56','FILES_SELECT Field Notes',
                 'HANDOFF_PROJECT_BUILD_PASS Orchard-01','HANDOFF_REOPEN_PASS','Executed 1 test, with 0 failures','** TEST SUCCEEDED **'])

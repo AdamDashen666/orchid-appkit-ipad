@@ -10,6 +10,14 @@ on:
         description: SHA-256 of the uncompressed library from this build
         required: false
         type: string
+      plan_run:
+        description: Optional studio-plan run for the 0.15 editor
+        required: false
+        type: string
+      plan_sha256:
+        description: SHA-256 of that studio.tar.gz
+        required: false
+        type: string
 permissions:
   contents: read
   actions: read
@@ -110,6 +118,24 @@ jobs:
             echo "ORCHID_SOURCE_SHA256=$DIGEST" >> "$GITHUB_ENV"
             printf '%s %s\n' "$RUN_ID" "$DIGEST" > out/engine-source.txt
           fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.plan_run != ''
+        with:
+          name: Studio-plan
+          run-id: ${{ inputs.plan_run }}
+          path: work/studio-input
+          github-token: ${{ github.token }}
+      - name: Check the optional local build service
+        env:
+          PLANNER: ${{ inputs.plan_run }}
+          HASH: ${{ inputs.plan_sha256 }}
+        shell: bash
+        run: |
+          if [[ -n "$PLANNER" || -n "$HASH" ]]; then
+            test -n "$ORCHID_SOURCE_ENGINE"
+            python3 editor/studio.py "$PLANNER" "$HASH"
+            echo "ORCHID_STUDIO=1" >> "$GITHUB_ENV"
+          fi
       - name: Build Mac and convert editor
         shell: bash
         run: bash editor/build.sh 2>&1 | tee out/build.log
@@ -121,7 +147,7 @@ jobs:
         with:
           name: simulator-only
           path: simulator-only.tar
-          retention-days: 1
+          retention-days: 3
       - name: Launch editor and run UI tests
         if: ${{ !cancelled() && hashFiles('out/Orchid-resign.ipa') != '' }}
         shell: bash

@@ -10,6 +10,8 @@ if [[ "$build" -lt 16 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_LEGACY_REPLAY ORCHID_FLAT_FILES")
 elif [[ "$build" -lt 18 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FLAT_FILES")
+elif [[ "$build" -ge 24 ]]; then
+  conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FILES_PANEL ORCHID_STUDIO_GRAPH")
 elif [[ "$build" -ge 20 ]]; then
   conditions+=("SWIFT_ACTIVE_COMPILATION_CONDITIONS=ORCHID_FILES_PANEL")
 fi
@@ -23,6 +25,9 @@ data=$(xcrun simctl get_app_container "$device" org.localtest.orchideditor data)
 ls -la "$data/Documents"
 xcrun simctl spawn "$device" log show --style compact --last 14m --predicate 'process == "Orchid" AND (eventMessage BEGINSWITH "ORCHID" OR eventMessage CONTAINS "SHIM MISSING")' > out/events.log || true
 cat out/events.log
+if [[ "$build" -ge 24 ]]; then
+  python3 editor/studio_records.py out --capture "$data" --negative || status=$?
+fi
 if [[ "$status" != 0 ]]; then
   xcrun simctl spawn "$device" log show --style compact --last 4m --predicate 'process == "Orchid" OR process == "com.apple.WebKit.WebContent"' | tail -350 > out/failure.log || true
   exit "$status"

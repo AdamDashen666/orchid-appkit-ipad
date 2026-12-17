@@ -9,6 +9,8 @@ if [[ "$1" = prepare ]]; then
           work/iphonesimulator/Payload/Orchid.app/Frameworks/OrcCC.framework/OrcCC \
           work/OrchardDerived/Build/Products/Release-iphonesimulator/Orchard.app/Orchard \
           work/PulseDerived/Build/Products/Release-iphonesimulator/Pulse.app/Pulse
+        planner=work/iphonesimulator/Payload/Orchid.app/Frameworks/OrchidPlan.framework/OrchidPlan
+        if [[ -f "$planner" ]]; then shasum -a 256 "$planner"; fi
     ) > out/simulator-sha256.txt
     COPYFILE_DISABLE=1 tar -cf simulator-only.tar work/iphonesimulator/Payload/Orchid.app \
       work/OrchardDerived/Build/Products/Release-iphonesimulator/Orchard.app \

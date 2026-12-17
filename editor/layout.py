@@ -4,6 +4,9 @@ sdk=sys.argv[1]
 common=dict(CFBundleName="Orchid",CFBundleExecutable="Orchid",CFBundleIdentifier="org.localtest.orchideditor",CFBundleDisplayName="Orchid",CFBundleVersion="22",CFBundleShortVersionString="0.14.2",CFBundlePackageType="APPL")
 if os.environ.get('ORCHID_SOURCE_ENGINE'):
     common.update(CFBundleShortVersionString="0.14.3",CFBundleVersion="23")
+if os.environ.get('ORCHID_STUDIO')=='1':
+    if not os.environ.get('ORCHID_SOURCE_ENGINE'):raise ValueError('source compiler required')
+    common.update(CFBundleShortVersionString="0.15.0",CFBundleVersion="24")
 if sdk=="macosx":
     Path("work/Orchid.app/Contents/Info.plist").write_bytes(plistlib.dumps(dict(common,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)))
     sys.exit()
@@ -13,6 +16,7 @@ p.update(common,CFBundleSupportedPlatforms=["iPhoneOS" if sdk=="iphoneos" else "
 icons=dict(CFBundlePrimaryIcon=dict(CFBundleIconFiles=["Orchid76","Orchid83.5","Orchid40"]))
 p["CFBundleIcons~ipad"]=icons
 p["CFBundleIcons"]=icons
+if os.environ.get('ORCHID_STUDIO')=='1':p['MinimumOSVersion']='18.0'
 (root/"Info.plist").write_bytes(plistlib.dumps(p))
 f={k:p[k] for k in ("CFBundleVersion","CFBundleShortVersionString","MinimumOSVersion","CFBundleSupportedPlatforms")}
 f.update(CFBundleIdentifier=p["CFBundleIdentifier"]+".appkitshim",CFBundlePackageType="FMWK",CFBundleExecutable="AppKitShim",CFBundleName="AppKitShim")

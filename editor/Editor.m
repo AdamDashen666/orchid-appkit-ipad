@@ -376,7 +376,8 @@ static BOOL desktopSmoke(void) {
     self.choiceSnapshot=nil;
     self.outputVisible=YES;
     self.needsLayout=YES;
-    self.consoleTitle.stringValue=@"ARM64    Swift 6.3.2 + Clang + LLD";
+    BOOL planned=[[[NSBundle mainBundle] objectForInfoDictionaryKey:@"CFBundleVersion"] integerValue]>=24;
+    self.consoleTitle.stringValue=planned?@"Swift Build  ·  arm64":@"ARM64    Swift 6.3.2 + Clang + LLD";
     self.console.string=@"正在本机生成独立的 iPad 应用…";
     [self update:@"正在构建 IPA"];
     __weak typeof(self) weakSelf=self;

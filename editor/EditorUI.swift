@@ -338,6 +338,13 @@ final class EditorUI: XCTestCase {
         output("Orchard-01.ipa")
         output("arm64-apple-ios17.0")
         output("LLD    0")
+        #if ORCHID_STUDIO_GRAPH
+        output("Swift Build · Swift")
+        output("Swift Build · Clang")
+        output("Swift Build · Link")
+        output("Swift Build · 构建完成")
+        print("ORCHID_STUDIO_PASS Orchard")
+        #endif
         capture("Native")
         menu("open","Orchard-01/Orchard.xcodeproj")
         expect("工程摘要")
@@ -361,6 +368,10 @@ final class EditorUI: XCTestCase {
         expect("原生构建失败",timeout:50)
         output("Score.swift:1:")
         output("cannot convert")
+        #if ORCHID_STUDIO_GRAPH
+        output("Swift Build · 已停止")
+        print("ORCHID_STUDIO_ERROR_PASS Orchard")
+        #endif
         capture("Build-Error")
         menu("choices","Score.swift:1:")
         expect("已定位到第 1 行")
@@ -394,6 +405,10 @@ final class EditorUI: XCTestCase {
         tap("run")
         expect("IPA 已导出",timeout:70)
         output("Pulse-01.ipa")
+        #if ORCHID_STUDIO_GRAPH
+        output("Swift Build · 构建完成")
+        print("ORCHID_STUDIO_PASS Pulse")
+        #endif
         output("4 个源文件")
         output("LLD    0")
         capture("Pulse-Project")

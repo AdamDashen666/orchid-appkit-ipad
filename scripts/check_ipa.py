@@ -50,11 +50,16 @@ def inspect(buf,main,component="shim"):
             path=buf[x+pos:x+l].split(b"\0")[0].decode()
             (rpaths if c==0x8000001c else paths).append(path)
             if c==13:ids.append(path)
-    require(platform==2 and minimum==version({"OrcCC":"16.0","OrchidBuild":"18.0","OrchidForge":"18.0"}.get(component,"17.0")),"unexpected platform or minimum OS")
+    require(platform==2 and minimum==version({"OrcCC":"16.0","OrchidBuild":"18.0","OrchidForge":"18.0","OrchidPlan":"18.0"}.get(component,"17.0")),"unexpected platform or minimum OS")
     if component=="shim":
         require("@rpath/AppKitShim.framework/AppKitShim" in paths,"shim name mismatch")
     elif component in ("OrchidNative","OrcCC"):
         require("@rpath/OrcCC.framework/OrcCC" in paths,"native engine name mismatch")
+    elif component=="OrchidPlan":
+        require(not main and ids==["@rpath/OrchidPlan.framework/OrchidPlan"],"build service ID mismatch")
+        require(all(p in ids or p.startswith(("/System/Library/Frameworks/","/usr/lib/")) for p in paths),"unexpected service dependency")
+        require(all(p.startswith(("@loader_path","@executable_path","/usr/lib/","/System/Library/")) and
+                    ".." not in p.split("/") for p in rpaths),"unexpected build service search path")
     elif component in ("OrchidBuild","OrchidForge"):
         require(main and not ids,"standalone Swift Build executable expected")
         require("/System/Library/Frameworks/UIKit.framework/UIKit" in paths,"missing UIKit")
@@ -149,6 +154,18 @@ def check(file,signed):
             require(plistlib.loads(z.read(cc+"Info.plist"))["CFBundleExecutable"]=="OrcCC","OrcCC metadata mismatch")
             _,ca,ck=inspect(z.read(cc+"OrcCC"),False,"OrcCC")
             if signed:require(ck and not ca,"sign the native compiler framework too")
+        planner=root+"Frameworks/OrchidPlan.framework/"
+        studio=info["CFBundleExecutable"]=="Orchid" and int(info["CFBundleVersion"])>=24
+        require((planner+"Info.plist" in names)==studio,"unexpected build service inventory")
+        if studio:
+            require(cc+"Info.plist" in names and info["MinimumOSVersion"]=="18.0","missing native compiler or wrong minimum")
+            service=plistlib.loads(z.read(planner+"Info.plist"))
+            require(service["CFBundleExecutable"]=="OrchidPlan" and service["CFBundleSupportedPlatforms"]==["iPhoneOS"] and
+                    service["MinimumOSVersion"]=="18.0","invalid build service metadata")
+            require(len([s for s in names if s.endswith(".xcspec")])==132 and root+"SwiftBuild-Notices.txt" in names,"incomplete Swift Build resources")
+            pe,pa,pc=inspect(z.read(planner+"OrchidPlan"),False,"OrchidPlan")
+            require(not pe,"unexpected build service entitlements")
+            if signed:require(pc and not pa,"sign the build service framework too")
         if info.get("NSPrincipalClass")=="LocalStudioApplication":
             kit=root+"Frameworks/StudioKit.framework/"
             require(plistlib.loads(z.read(kit+"Info.plist"))["CFBundleExecutable"]=="StudioKit","StudioKit metadata mismatch")
