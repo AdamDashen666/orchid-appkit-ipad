@@ -80,7 +80,13 @@ def test():
     require(len(records)>20 and len({s for _,s,_ in records})==len(records),'unexpected direct imports')
     report['launcher']=[dict(provider=owner,name=name,weak=weak) for owner,name,weak in sorted(records)]
     report['imports']={'Xcode':needed(main),'IDEKit':needed(kit)}
-    names=sorted(set(results['appkitRequired'])|{n for owner,n,weak in records if not weak})
+    symbols=set(results['appkitRequired'])
+    if os.environ.get('ORCHID_GUI_REFERENCE')=='1':
+        from active_link import compare
+        groups,report['activity']=compare(app,Path('work/activity/activity.json'))
+        require(symbols<=groups['GUI-Build-AppKit'],'different direct symbols')
+        symbols.update(groups['GUI-Build-AppKit'])
+    names=sorted(symbols|{n for owner,n,weak in records if not weak})
     require(all(SYMBOL.fullmatch(s) for s in names),'unknown spellings')
     report['before']=before
     report['after']=[digest(p) for p in [main,kit]]

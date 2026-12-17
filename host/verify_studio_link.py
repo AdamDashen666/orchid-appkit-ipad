@@ -7,7 +7,7 @@ from verify_named import unique
 import re,hashlib,struct,json,zipfile,plistlib,argparse
 
 def digest(data):return hashlib.sha256(data).hexdigest()
-def inspect(folder,editor,original=None):
+def inspect(folder,editor,original=None,activity=None):
     read=lambda file:(folder/file).read_text(encoding='utf8')
     data=json.loads(read('bindings.json'))
     log=read('studio-link.log').splitlines()
@@ -51,7 +51,17 @@ def inspect(folder,editor,original=None):
         require(unique(item['strong'])<=unique(item['all'])<=set(linked['appkit']),'invalid AppKit providers')
         groups[owner+'-AppKit']=set(item['strong'])
         require(groups[owner+'-AppKit']<=groups['Startup-AppKit'],'inconsistent strong imports')
-    require(groups['Launcher']|groups['Startup-AppKit']==names and
+    require(('activity' in data)==bool(activity),'missing GUI reference or unintended scopes')
+    if activity:
+        from active_link import observed
+        items,extra,meta=observed(activity)
+        marker=f"GUI_LINK_PROVENANCE {meta['run']} {meta['digest']} {len(items)} {meta['imports']}"
+        require(data['activity']==meta and log.count(marker)==1 and v=='27.3' and
+                groups['Startup-AppKit']<=extra['GUI-Open-AppKit'] and
+                [items[p]['sha'] for p in ['MacOS/Xcode','Frameworks/IDEKit.framework/Versions/A/IDEKit']]==data['before'],
+                'GUI reference differs')
+        groups.update(extra)
+    require(set.union(*groups.values())==names and
             {a['name'] for a in source if a['provider']=='AppKit'}==set(data['imports']['Xcode']['all']),
             'unexpected combined reference set')
     require('_OBJC_CLASS_$_IDEApplication' not in groups['Launcher'],'principal class has become a direct import')
@@ -109,7 +119,8 @@ if __name__=='__main__':
     p.add_argument('folder',type=Path)
     p.add_argument('--editor',type=Path,required=True)
     p.add_argument('--original',type=Path)
+    p.add_argument('--activity',type=Path)
     p.add_argument('--csv',type=Path)
     args=p.parse_args()
-    rows=inspect(args.folder,args.editor,args.original)
+    rows=inspect(args.folder,args.editor,args.original,args.activity)
     if args.csv:write_csv(args.csv,rows)
