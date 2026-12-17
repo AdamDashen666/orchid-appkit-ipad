@@ -24,11 +24,17 @@ python3 nib/bridge.py
 python3 - <<'PY'
 from pathlib import Path
 source=Path('work/MenuHost.m').read_text()
-start=source.index('// MARK: NSAlert')
-end=source.index('@end',source.index('@implementation NSAlert',start))+4
-source=source[:start]+source[end:]+'\n'+Path('launch/AlertBridge.m').read_text()
-assert source.count('@implementation NSAlert')==1 and 'NSAlertFirstButtonReturn' not in source
-Path('work/AlertHost.m').write_text(source)
+bridge=Path('launch/AlertBridge.m').read_text()
+assert source.count(bridge)==1 and source.count('@implementation NSAlert')==1
+assert 'NSAlertFirstButtonReturn' not in source
+# The real editor bridge now includes sheets. Omit just that method for
+# the negative control while retaining the same classes and menu reader.
+start=bridge.index('- (void)beginSheetModalForWindow:')
+end=bridge.index('@end',start)
+assert bridge[end:].strip()=='@end'
+missing=source.replace(bridge,bridge[:start]+bridge[end:])
+assert 'beginSheetModalForWindow:' not in missing and 'ORCHID_MODAL_UNSUPPORTED abort' in missing
+Path('work/MissingSheetHost.m').write_text(missing)
 PY
 xcrun simctl list devicetypes -j > work/types.json
 xcrun simctl list runtimes -j > work/runtimes.json
@@ -52,6 +58,7 @@ done
 grep -q ALERT_SHEET_UNAVAILABLE out/sheetMissing.log
 grep -q ALERT_PRINCIPAL_REJECTED out/sheetPrincipal.log
 grep -q ALERT_WINDOW_READY out/sheet.log
+grep -q 'ALERT_NO_IMPLICIT_ACCEPT -1001' out/sheet.log
 if [[ "${ORCHID_RUNTIME_NIB:-0}" == 1 ]]; then
     grep -q RUNTIME_NIB_REJECTED out/sheetBroken.log
     grep -q RUNTIME_NIB_DECODED out/sheet.log

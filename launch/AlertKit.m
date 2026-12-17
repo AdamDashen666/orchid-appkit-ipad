@@ -55,6 +55,17 @@
 - (void)applicationDidFinishLaunching:(NSNotification *)event {
     if (![NSApp isKindOfClass:LocalStudioApplication.class] || self.fileCommands.numberOfItems!=2 ||
         [self.fileCommands itemAtIndex:0].target!=self || [self.fileCommands itemAtIndex:0].action!=@selector(openSample:)) return;
+    if (NSApp!=[NSApplication sharedApplication]) return;
+    if (NSClassFromString(@"UIApplication")) {
+        NSAlert *unsupported=[NSAlert new];
+        unsupported.messageText=@"Synchronous confirmation";
+        unsupported.informativeText=@"This path must abort without assuming approval.";
+        [unsupported addButtonWithTitle:@"Accept"];
+        NSModalResponse reply=[unsupported runModal];
+        if (reply!=NSModalResponseAbort || ![unsupported.messageText isEqual:@"Synchronous confirmation"] ||
+            ![unsupported.informativeText hasSuffix:@"approval."]) return;
+        NSLog(@"ALERT_NO_IMPLICIT_ACCEPT %ld",(long)reply);
+    }
     self.automatic=!NSClassFromString(@"UIApplication") && [NSProcessInfo.processInfo.arguments containsObject:@"--orchid-sheet-test"];
     self.window=[[NSWindow alloc] initWithContentRect:NSMakeRect(0,0,710,540) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
     self.window.title=@"Studio Sheets";

@@ -20,7 +20,7 @@ if [[ "$experiment" == sheet* ]]; then
     source=launch/AlertKit.m
     launcher=launch/AlertMain.m
     host=work/MenuHost.m
-    if [[ "$experiment" != sheetMissing ]]; then host=work/AlertHost.m; fi
+    if [[ "$experiment" == sheetMissing ]]; then host=work/MissingSheetHost.m; fi
 fi
 platform=ios
 triple=arm64-apple-ios17.0

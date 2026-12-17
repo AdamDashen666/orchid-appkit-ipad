@@ -28,6 +28,12 @@ def inspect(folder,images=None):
         text=log(which+'.log')
         require(marker in text and ('ALERT_WINDOW_READY' in text)==(which=='sheet'),'incorrect '+which)
     require('MENU_LOADED MainMenu' in log('sheet.log') and 'ALERT_LAUNCHER_PASS LocalStudioApplication' in log('sheet.log'),'incomplete launch')
+    calls=log('sheet.log')
+    if b'ALERT_NO_IMPLICIT_ACCEPT' in (folder/'kit-mac').read_bytes():
+        require(calls.count('ORCHID_MODAL_UNSUPPORTED abort')==calls.count('ALERT_NO_IMPLICIT_ACCEPT -1001')==1 and
+                calls.index('ORCHID_MODAL_UNSUPPORTED abort')<calls.index('ALERT_NO_IMPLICIT_ACCEPT -1001')<
+                calls.index('ALERT_WINDOW_READY'),'synchronous fallback did not abort')
+        print('SYNCHRONOUS_ALERT_REJECTED -1001')
     require('ALERT_TOUCH_PASS 1001 1000 1001' in log('ui.log') and '** TEST SUCCEEDED **' in log('ui.log'),'missing interaction')
     for image in ('Cancel-control','Open-control','Sheet-result','Preserve-control'):
         require((folder/(image+'.png')).stat().st_size>10000,'missing evidence')
