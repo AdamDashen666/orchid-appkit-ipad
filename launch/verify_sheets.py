@@ -40,6 +40,13 @@ def inspect(folder,images=None):
     runtime=(folder/'StudioArchive-resign.ipa').is_file()
     ipa=folder/('StudioArchive-resign.ipa' if runtime else 'StudioSheets-resign.ipa')
     variants=['sheetMissing','sheetPrincipal','sheet']
+    if (folder/'sheetSigned.log').exists():
+        variants.append('sheetSigned')
+        for path,types in [('mac-menu.log','Q Q'),('sheetSigned.log','q q'),('sheet.log','Q Q')]:
+            records=re.findall(r'ALERT_STYLE_RESULT (\S \S \S \d)',log(path))
+            require(records==[types+' Q 1'] and 'ALERT_WINDOW_READY' in log(path),'style metadata or values changed')
+        require('ALERT_NO_IMPLICIT_ACCEPT -1001' in log('sheetSigned.log'),'invalid signed control')
+        print('ALERT_STYLE_TRIAL_PASS Mac Q/Q, control q/q, corrected Q/Q, 3 values')
     if runtime:
         variants.append('sheetBroken')
         raw=(folder/'MainMenu.nib').read_bytes()

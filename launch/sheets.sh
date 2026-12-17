@@ -19,6 +19,9 @@ PY
 else
     python3 nib/menu.py work/MainMenu.nib out/MainMenu.plist
 fi
+if [[ "${ORCHID_MATCH_ALERT_STYLE:-0}" == 1 ]]; then
+    experiments=(sheetSigned "${experiments[@]}")
+fi
 python3 editor/host.py work/Host.m
 python3 nib/bridge.py
 python3 - <<'PY'
@@ -35,6 +38,10 @@ assert bridge[end:].strip()=='@end'
 missing=source.replace(bridge,bridge[:start]+bridge[end:])
 assert 'beginSheetModalForWindow:' not in missing and 'ORCHID_MODAL_UNSUPPORTED abort' in missing
 Path('work/MissingSheetHost.m').write_text(missing)
+flag='#define ORCHID_MATCH_ALERT_STYLE 1\n'
+if source.startswith(flag):
+    assert source.count(flag)==1
+    Path('work/SignedSheetHost.m').write_text(source[len(flag):])
 PY
 xcrun simctl list devicetypes -j > work/types.json
 xcrun simctl list runtimes -j > work/runtimes.json
@@ -59,6 +66,11 @@ grep -q ALERT_SHEET_UNAVAILABLE out/sheetMissing.log
 grep -q ALERT_PRINCIPAL_REJECTED out/sheetPrincipal.log
 grep -q ALERT_WINDOW_READY out/sheet.log
 grep -q 'ALERT_NO_IMPLICIT_ACCEPT -1001' out/sheet.log
+if [[ "${ORCHID_MATCH_ALERT_STYLE:-0}" == 1 ]]; then
+    grep -q 'ALERT_STYLE_RESULT Q Q Q 1' out/mac-menu.log
+    grep -q 'ALERT_STYLE_RESULT q q Q 1' out/sheetSigned.log
+    grep -q 'ALERT_STYLE_RESULT Q Q Q 1' out/sheet.log
+fi
 if [[ "${ORCHID_RUNTIME_NIB:-0}" == 1 ]]; then
     grep -q RUNTIME_NIB_REJECTED out/sheetBroken.log
     grep -q RUNTIME_NIB_DECODED out/sheet.log

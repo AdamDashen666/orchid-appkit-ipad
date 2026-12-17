@@ -1,4 +1,26 @@
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
+#include <stdlib.h>
+
+static BOOL compareAlertStyle(void) {
+    Method reader=class_getInstanceMethod(NSAlert.class,@selector(alertStyle));
+    Method writer=class_getInstanceMethod(NSAlert.class,@selector(setAlertStyle:));
+    if (!reader || !writer || method_getNumberOfArguments(writer)!=3) return NO;
+    char *out=method_copyReturnType(reader);
+    char *in=method_copyArgumentType(writer,2);
+    if (!out || !in) { free(out);free(in);return NO; }
+    NSAlert *test=[NSAlert new];
+    NSAlertStyle choices[]={NSAlertStyleWarning,NSAlertStyleInformational,NSAlertStyleCritical};
+    BOOL valid=YES;
+    for (int i=0;i<3;i++) {
+        test.alertStyle=choices[i];
+        if (test.alertStyle!=choices[i]) valid=NO;
+    }
+    NSLog(@"ALERT_STYLE_RESULT %s %s %s %d",out,in,@encode(NSAlertStyle),(int)valid);
+    free(out);
+    free(in);
+    return valid;
+}
 @interface LocalStudioApplication : NSApplication
 @end
 @implementation LocalStudioApplication
@@ -26,6 +48,8 @@
     if (self.active) return;
     NSAlert *alert=[NSAlert new];
     self.active=alert;
+    alert.alertStyle=NSAlertStyleInformational;
+    if (alert.alertStyle!=NSAlertStyleInformational) return;
     alert.messageText=@"Open Distance.swift?";
     alert.informativeText=@"View the local sample in this window.";
     [alert addButtonWithTitle:@"Open sample"];
@@ -56,6 +80,7 @@
     if (![NSApp isKindOfClass:LocalStudioApplication.class] || self.fileCommands.numberOfItems!=2 ||
         [self.fileCommands itemAtIndex:0].target!=self || [self.fileCommands itemAtIndex:0].action!=@selector(openSample:)) return;
     if (NSApp!=[NSApplication sharedApplication]) return;
+    if (!compareAlertStyle()) return;
     if (NSClassFromString(@"UIApplication")) {
         NSAlert *unsupported=[NSAlert new];
         unsupported.messageText=@"Synchronous confirmation";

@@ -2,7 +2,13 @@
 // asynchronously. Never fabricate an affirmative answer to a modal question.
 @interface NSAlert : NSObject
 @property(nonatomic,copy) NSString *messageText,*informativeText;
+// The 0.15.2 build used a signed word. The opt-in comparison rebuild
+// keeps that control and checks the unsigned encoding of macOS NSAlertStyle.
+#if defined(ORCHID_MATCH_ALERT_STYLE)
+@property(nonatomic) NSUInteger alertStyle;
+#else
 @property(nonatomic) NSInteger alertStyle;
+#endif
 @property(nonatomic,strong) NSMutableArray<NSButton *> *actions;
 @property(nonatomic,readonly) NSArray<NSButton *> *buttons;
 @property(nonatomic) BOOL presenting;

@@ -21,6 +21,7 @@ if [[ "$experiment" == sheet* ]]; then
     launcher=launch/AlertMain.m
     host=work/MenuHost.m
     if [[ "$experiment" == sheetMissing ]]; then host=work/MissingSheetHost.m; fi
+    if [[ "$experiment" == sheetSigned ]]; then host=work/SignedSheetHost.m; fi
 fi
 platform=ios
 triple=arm64-apple-ios17.0

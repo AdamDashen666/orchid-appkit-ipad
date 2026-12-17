@@ -526,6 +526,17 @@ final class EditorUI: XCTestCase {
     }
 }
 
+// A single tap can precede the next accessibility snapshot. Wait for the
+// expected value without replaying the gesture or accepting other values.
+private func expectChildLabel(_ element: XCUIElement, _ expected: String,
+                              file: StaticString = #filePath, line: UInt = #line) {
+    let observation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", expected),
+                                               object: element)
+    let result = XCTWaiter.wait(for: [observation], timeout: 8)
+    XCTAssertEqual(result, .completed, "Expected \(expected), saw \(element.label)", file: file, line: line)
+    XCTAssertEqual(element.label, expected, file: file, line: line)
+}
+
 final class RebuiltChildUI: XCTestCase {
     func testEditedProgram() {
         continueAfterFailure=false
@@ -534,14 +545,15 @@ final class RebuiltChildUI: XCTestCase {
         let distance=child.staticTexts["distance"]
         XCTAssertTrue(distance.waitForExistence(timeout:12),child.debugDescription)
         XCTAssertEqual(distance.label,"45 km")
+        XCTAssertTrue(child.buttons["plus"].isHittable)
         child.buttons["plus"].tap()
-        XCTAssertEqual(distance.label,"52 km")
+        expectChildLabel(distance,"52 km")
         let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
         attachment.name="Updated-52"
         attachment.lifetime = .keepAlways
         add(attachment)
         child.buttons["reset"].tap()
-        XCTAssertEqual(distance.label,"45 km")
+        expectChildLabel(distance,"45 km")
         print("ORCHARD_EDIT_PASS 45 52 45")
         child.terminate()
     }
@@ -557,18 +569,18 @@ final class OrchardChildUI: XCTestCase {
         XCTAssertTrue(child.staticTexts["饮水记录"].exists)
         let more=child.buttons["plus"], less=child.buttons["minus"]
         more.tap()
-        XCTAssertEqual(amount.label,"1000 mL")
+        expectChildLabel(amount,"1000 mL")
         XCTAssertTrue(child.staticTexts.matching(NSPredicate(format:"label CONTAINS %@", "50%")).firstMatch.exists)
         let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
         attachment.name=name
         attachment.lifetime = .keepAlways
         add(attachment)
         child.buttons["reset"].tap()
-        XCTAssertEqual(amount.label,"0 mL")
+        expectChildLabel(amount,"0 mL")
         less.tap()
-        XCTAssertEqual(amount.label,"0 mL")
+        expectChildLabel(amount,"0 mL")
         more.tap()
-        XCTAssertEqual(amount.label,"250 mL")
+        expectChildLabel(amount,"250 mL")
         print("PULSE_INTERACTION_PASS",identifier,"750 1000 0 0 250")
         child.terminate()
     }
@@ -581,17 +593,17 @@ final class OrchardChildUI: XCTestCase {
         let more=child.buttons["plus"], less=child.buttons["minus"]
         XCTAssertTrue(more.isHittable && less.isHittable,child.debugDescription)
         more.tap()
-        XCTAssertEqual(distance.label,"49 km")
+        expectChildLabel(distance,"49 km")
         let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
         attachment.name=name
         attachment.lifetime = .keepAlways
         add(attachment)
         less.tap()
-        XCTAssertEqual(distance.label,"42 km")
+        expectChildLabel(distance,"42 km")
         less.tap()
-        XCTAssertEqual(distance.label,"35 km")
+        expectChildLabel(distance,"35 km")
         child.buttons["reset"].tap()
-        XCTAssertEqual(distance.label,"42 km")
+        expectChildLabel(distance,"42 km")
         print("ORCHARD_INTERACTION_PASS",identifier,"42 49 42 35 42")
         child.terminate()
     }

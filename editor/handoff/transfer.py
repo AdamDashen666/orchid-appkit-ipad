@@ -63,7 +63,7 @@ def assemble():
     methods=browser[ browser.index('    func findInBrowser('):browser.index('    func testFiles(') ]
     methods=methods.replace('"Distance"','"DailyMeasure"')
     frontend=base[:base.index('    func testEditAndReopen(')].replace('class EditorUI','class HandoffUI')
-    child=base[base.index('final class RebuiltChildUI'):base.index('final class OrchardChildUI')]
+    child=base[base.index('private func expectChildLabel'):base.index('final class OrchardChildUI')]
     (work/'Transfer.swift').write_text(frontend+methods+(src/'Handoff.swift').read_text()+'\n'+child)
     (work/'Handoff.rb').write_text(Path('editor/project.rb').read_text().replace('../editor/EditorUI.swift','Transfer.swift'))
 

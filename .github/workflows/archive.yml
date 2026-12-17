@@ -6,6 +6,10 @@ on:
         default: all
         type: choice
         options: [all, macos-15, macos-26, xcode-27]
+      typed_alert:
+        description: Compare NSAlert style encoding before and after the opt-in fix
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -22,6 +26,8 @@ jobs:
           persist-credentials: false
       - name: Compare compiled resource decoding, invalid links and three real button taps
         shell: bash
+        env:
+          ORCHID_MATCH_ALERT_STYLE: ${{ inputs.typed_alert && '1' || '0' }}
         run: |
           mkdir -p work out
           test "$(uname -m)" = arm64

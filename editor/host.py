@@ -1,6 +1,6 @@
 """Patch an isolated copy for document-style apps; game targets remain unchanged."""
 from pathlib import Path
-import sys
+import os,sys
 source=Path("reference/shim/overrides/AppKit.m").read_text(encoding='utf-8')
 # UI delegates must report optional methods as absent. The game's generic
 # method resolver synthesizes a nil-return method even for non-object types.
@@ -82,4 +82,6 @@ source=source[:start]+source[end:]
 for unit in ('editor/Controls.m','editor/Text.m','launch/AlertBridge.m'):
     source+='\n'+Path(unit).read_text(encoding='utf-8')
 assert source.count('@implementation NSAlert')==1 and 'NSAlertFirstButtonReturn' not in source
+if os.environ.get('ORCHID_MATCH_ALERT_STYLE')=='1':
+    source='#define ORCHID_MATCH_ALERT_STYLE 1\n'+source
 Path(sys.argv[1]).write_text(source,encoding='utf-8')
