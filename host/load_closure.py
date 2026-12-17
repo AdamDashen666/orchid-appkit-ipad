@@ -24,6 +24,9 @@ def main():
         path=root/record['key']
         require(path.resolve(strict=True)==path and path.is_file() and sha(path)==record['hash'],'different library '+path.name)
         paths.append(path)
+    measure(root,paths,os.environ['CLOSURE_DIGEST'])
+
+def measure(root,paths,reference_digest):
     header='NSSet *allowedImages=[NSSet setWithArray:@['+','.join('@'+json.dumps(str(p)) for p in paths)+']];\n'
     (WORK/'ClosureFiles.h').write_text(header)
     sdk_build('mac','macosx','arm64-apple-macos14.0')
@@ -35,5 +38,5 @@ def main():
     cli('codesign','--verify','--strict',probe)
     require('IOSSIMULATOR' in cli('xcrun','vtool','-show-build',probe),'wrong platform')
     samples=[('control',WORK/name) for name in CONTROLS]+[(VERSION,p) for p in paths]
-    exercise(samples,{VERSION:root/LAUNCHER},probe,list(targets),os.environ['CLOSURE_DIGEST'])
+    exercise(samples,{VERSION:root/LAUNCHER},probe,[p.name for p in paths],reference_digest)
 if __name__=='__main__':main()
