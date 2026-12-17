@@ -17,13 +17,24 @@ static NSBezierPath *line(double x,double y,double a,double b) {
 static void dot(CGContextRef g,double x,double y,CGFloat r) {
     [[NSBezierPath bezierPathWithOvalInRect:NSMakeRect(x-r,y-r,2*r,2*r)] fill];
 }
+static NSArray *geometry(NSBezierPath *shape) {
+    NSMutableArray *rows=[NSMutableArray array];
+    CGPathApplyWithBlock(shape.CGPath,^(const CGPathElement *e) {
+        int n=e->type==kCGPathElementCloseSubpath?0:
+              (e->type==kCGPathElementAddCurveToPoint?3:(e->type==kCGPathElementAddQuadCurveToPoint?2:1));
+        NSMutableArray *row=[NSMutableArray arrayWithObject:@(e->type)];
+        for (int i=0;i<n;i++)[row addObjectsFromArray:@[@(e->points[i].x),@(e->points[i].y)]];
+        [rows addObject:row];
+    });
+    return rows;
+}
 static NSMutableDictionary *methods(void) {
     NSMutableDictionary *result=[NSMutableDictionary dictionary];
     NSArray *tests=@[
         @[NSBezierPath.class,@"+bezierPath",@"+bezierPathWithRect:",@"+bezierPathWithOvalInRect:",
         @"-moveToPoint:",@"-lineToPoint:",@"-curveToPoint:controlPoint1:controlPoint2:",@"-closePath",
         @"-lineWidth",@"-setLineWidth:",@"-fill",@"-stroke",@"-containsPoint:",@"-elementCount",
-        @"-isEmpty",@"-removeAllPoints"],
+        @"-isEmpty",@"-removeAllPoints",@"-CGPath"],
         @[NSGraphicsContext.class,@"+graphicsContextWithCGContext:flipped:",@"+currentContext",
         @"+setCurrentContext:",@"+saveGraphicsState",@"+restoreGraphicsState",@"-isFlipped",@"-CGContext"],
         @[NSPasteboard.class,@"+pasteboardWithUniqueName",@"-setString:forType:",@"-stringForType:",
@@ -97,7 +108,11 @@ static NSMutableDictionary *methods(void) {
     [ridge lineToPoint:NSMakePoint(800,133)];
     [ridge lineToPoint:NSMakePoint(800,0)];
     [ridge lineToPoint:NSMakePoint(0,0)];
+    NSInteger openElements=ridge.elementCount;
+    NSArray *openPath=geometry(ridge);
     [ridge closePath];
+    NSInteger closedElements=ridge.elementCount;
+    NSArray *closedPath=geometry(ridge);
     color(g,32,98,96); [ridge fill];
     BOOL hit=[ridge containsPoint:NSMakePoint(400,66)] && ![ridge containsPoint:NSMakePoint(395,297)];
     NSInteger elements=ridge.elementCount;
@@ -123,10 +138,14 @@ static NSMutableDictionary *methods(void) {
     NSGraphicsContext.currentContext=original;
     CGContextRelease(g);
     NSLog(@"INK_GRAPHICS %d %d %d %ld %d %d",flipped,restored,hit,(long)elements,stroked,empty);
-    if(!flipped||!restored||!hit||elements!=8||!stroked||!empty)return nil;
+    NSLog(@"INK_PATH %ld %ld %ld %@",(long)openElements,(long)closedElements,(long)elements,
+        [[NSString alloc]initWithData:[NSJSONSerialization dataWithJSONObject:closedPath options:0 error:nil] encoding:NSUTF8StringEncoding]);
+    if(!flipped||!restored||!hit||!stroked||!empty||openElements!=7||closedElements<=openElements||
+        elements!=closedElements||!closedPath.count)return nil;
     NSString *key=[NSString stringWithFormat:@"Ink-%d",km];
     NSDictionary *report=@{@"schema":@1,@"km":@(km),@"width":@(width),@"height":@(height),
         @"type":NSPasteboardTypeString,@"source":value,@"markers":@(count),@"elements":@(elements),
+        @"open":openPath,@"closed":closedPath,@"openElements":@(openElements),@"closedElements":@(closedElements),
         @"isolated":@(isolated && independent),@"cleared":@(cleared),@"flipped":@(flipped),
         @"restored":@(restored),@"hit":@(hit),@"emptied":@(empty),@"stroke":@(stroked),@"abi":abi};
     NSData *data=[NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingSortedKeys error:nil];

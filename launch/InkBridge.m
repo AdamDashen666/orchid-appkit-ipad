@@ -69,6 +69,7 @@ static NSString *const stackKey=@"org.localtest.orchidink.stack";
 }
 - (void)closePath {[self.path closePath];}
 - (void)removeAllPoints {[self.path removeAllPoints];}
+- (CGPathRef)CGPath {return self.path.CGPath;}
 - (BOOL)isEmpty {return CGPathIsEmpty(self.path.CGPath);}
 - (NSInteger)elementCount {
     __block NSInteger count=0;

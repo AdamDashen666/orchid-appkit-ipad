@@ -60,12 +60,14 @@ def main():
         for km in ['42','49']:
             name='Ink-'+km
             desktop,mobile=[json.loads((folder/base/(name+'.json')).read_bytes()) for base in ('desktop','mobile')]
-            for field in ('abi','type'):
+            for field in ('abi','type','open','closed','elements'):
                 if desktop[field]!=mobile[field]:print('INK_COMPARE',field,desktop[field],mobile[field],flush=True)
             left,right=[(folder/base/(name+'.rgba')).read_bytes() for base in ('desktop','mobile')]
             require(len(left)==len(right)==800*336*4,'incorrect buffer')
             print('INK_PIXELS',km,hashlib.sha256(left).hexdigest(),hashlib.sha256(right).hexdigest(),
                   sum(left[i:i+4]!=right[i:i+4]for i in range(0,len(left),4)),flush=True)
+            require(desktop==mobile,'mobile path or method metadata differs from native AppKit')
+            require(left==right,'mobile pixels differ from native AppKit')
         print('INK_INTERACTION_COMPLETE',flush=True)
     finally:
         run('xcrun','simctl','shutdown',device,timeout=180)
