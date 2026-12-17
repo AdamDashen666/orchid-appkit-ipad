@@ -19,6 +19,8 @@ def inspect(folder,original=None):
         for field in ['preflight','opened','resolved','same','negative']:
             check(type(reply[field]) is bool,'invalid result')
         check(reply['name']==name and reply['negative'] is False,'incorrect image or control')
+        check(isinstance(reply['dependency'],str) and not any(c in reply['dependency'] for c in '/\\\r\n'),
+              'unexpected dependency field')
         check(type(reply['pid']) is int and reply['pid']>0 and reply['pid'] not in pids,'incorrect process')
         pids.add(reply['pid'])
         if reply['opened']:
@@ -33,6 +35,8 @@ def inspect(folder,original=None):
     for v in versions:
         raw=source['records'][v]
         outcome=verify(raw['mac'],NAME)
+        paired=verify(raw['paired'],NAME)
+        check(raw['roots']==['SharedFrameworks','Frameworks'],'unexpected client paths')
         a,b=raw['before']
         check(raw['before']==raw['after'] and a!=b and all(re.fullmatch('[a-f0-9]{64}',s) for s in (a,b)),
               'broken input identity')
@@ -46,7 +50,11 @@ def inspect(folder,original=None):
         row=dict(version=v,macOS=source['host'],launcher=' '.join(raw['slices'][0]),provider=' '.join(raw['slices'][1]),
                  direct=SYMBOL in raw['required'],exported=raw['exportsAddress'],status=raw['checkStatus'],
                  preflight=outcome['preflight'],opened=outcome['opened'],address=outcome['resolved'],same=outcome['same'],
-                 cause=outcome['cause'],sha256=b)
+                 cause=outcome['cause'],dependency=outcome['dependency'],pairedPreflight=paired['preflight'],
+                 pairedOpened=paired['opened'],pairedAddress=paired['resolved'],pairedSame=paired['same'],
+                 pairedCause=paired['cause'],pairedDependency=paired['dependency'],sha256=b)
+        if paired['opened']:
+            check(paired['same']==paired['resolved']==raw['exportsAddress'],'different provider export')
         if original:
             tables=list((original/'Graph').glob('*/closure-'+v+'.json'))
             check(tables,'no previous version')

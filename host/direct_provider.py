@@ -1,11 +1,11 @@
 """Resolve the direct launcher's first-launch provider on the host, with no private call.
-Use a separate macOS process per preinstalled library. No changes to Apple binaries or loader paths.
+Use two disposable macOS clients per library. Never edit an Apple binary or set loader environment variables.
 """
 from pathlib import Path
 import os,subprocess,re,json,plistlib
 from install import cli,run,digest,require
 from sdk_types import app_version
-from loader import imports
+from loader import imports,read_loads
 from verify_frameworks import category
 from verify_provider import TARGETS,NAME,SYMBOL,inspect
 
@@ -22,6 +22,8 @@ def observe(client,path):
         require('check' not in output,'duplicate response')
         error=record.pop('error')
         record['cause']=category(error)
+        missing=re.search(r'Library not loaded:\s+([^\r\n]+)',error)
+        record['dependency']=Path(missing.group(1)).name if missing else ''
         output['check']=record
     return output
 
@@ -59,15 +61,28 @@ def main():
         imported=imports(cli('xcrun','nm','-arch','arm64','-um',launcher,timeout=90))
         row['required']=sorted(name for owner,name,weak in imported if owner==NAME and not weak)
         row['strongCount']=len({name for owner,name,weak in imported if not weak})
-        row['exportsAddress']=SYMBOL in cli('xcrun','nm','-gUj',provider,timeout=90).splitlines()
+        arch='arm64' if 'arm64' in row['slices'][1] else 'arm64e'
+        row['exportsAddress']=SYMBOL in cli('xcrun','nm','-arch',arch,'-gUj',provider,timeout=90).splitlines()
         info['records'][version]=row
         save()
         status=subprocess.run(['xcodebuild','-checkFirstLaunchStatus'],env=dict(os.environ,DEVELOPER_DIR=str(root/'Developer')),
                               timeout=180,capture_output=True)
         row['checkStatus']=status.returncode
         row['mac']=observe(client,provider)
+        # Only our second test client has LC_RPATH entries for this preinstalled Xcode.
+        # Use the same open flags and symbol checks without invoking either function.
+        paired=WORK/('Paired-'+version)
+        paths=[root/'SharedFrameworks',root/'Frameworks']
+        require(all(p.is_dir() and root in p.resolve().parents for p in paths),'unexpected directories')
+        search=[f for p in paths for f in ('-Xlinker','-rpath','-Xlinker',str(p))]
+        cli(*flags,'-fobjc-arc','host/Provider.m','-framework','Foundation',*search,'-o',paired,timeout=120)
+        cli('codesign','--verify','--strict',paired)
+        _,actual=read_loads(paired)
+        require([str(p) for p in paths]==[s for s in actual if s.startswith(str(root)+'/')],'unmatched client')
+        row['roots']=[p.name for p in paths]
+        row['paired']=observe(paired,provider)
         row['after']=[digest(p) for p in images]
-        print('MAC_PROVIDER',version,row['slices'],row['required'],row['checkStatus'],row['mac'],flush=True)
+        print('MAC_PROVIDER',version,row['slices'],row['required'],row['checkStatus'],row['mac'],row['paired'],flush=True)
         save()
     inspect(OUT)
 if __name__=='__main__':main()

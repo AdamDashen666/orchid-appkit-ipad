@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
         BOOL resolved=symbol && dladdr(symbol,&detail)!=0 && detail.dli_fname;
         BOOL same=resolved && [@(detail.dli_fname).stringByResolvingSymlinksInPath isEqual:path];
         BOOL unexpected=handle && dlsym(handle,"OrchidKnownMissingProviderSymbol")!=NULL;
-        NSDictionary *result=@{@"preflight":@(preflight),@"opened":@(handle!=NULL),
+        NSDictionary *result=@{@"preflight":@(preflight),@"opened":(handle?@YES:@NO),
             @"resolved":@(resolved),@"same":@(same),@"negative":@(unexpected),
             @"name":path.lastPathComponent,@"error":message,@"pid":@(getpid())};
         NSData *data=[NSJSONSerialization dataWithJSONObject:result options:NSJSONWritingSortedKeys error:NULL];
