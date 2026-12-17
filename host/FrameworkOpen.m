@@ -28,16 +28,25 @@ int main(int argc,char **argv) {
         NSString *file=@(argv[1]);
         NSString *name=file.lastPathComponent;
         NSArray *controls=@[@"Control-sim.dylib",@"Control-mac.dylib",@"MissingControl.dylib"];
-        NSArray *frameworks=@[@"IDEKit",@"IDEFoundation",@"DVTFoundation",@"DVTKit",
-            @"DVTSystemPrerequisites",@"DVTSystemPrerequisitesUI"];
         BOOL control=[controls containsObject:name];
         if (control) {
             if (![file.stringByDeletingLastPathComponent isEqual:[@(argv[0]) stringByResolvingSymlinksInPath].stringByDeletingLastPathComponent])
                 return 3;
-        } else if (![frameworks containsObject:name] || ![file hasPrefix:@"/Applications/Xcode"] ||
-                  ![file containsString:@".app/Contents/"] ||
-                  ![file containsString:[NSString stringWithFormat:@"/%@.framework/",name]] ||
-                  ![file.stringByResolvingSymlinksInPath isEqual:file]) return 4;
+        } else {
+            if (![file hasPrefix:@"/Applications/Xcode"] || ![file containsString:@".app/Contents/"] ||
+                ![file.stringByResolvingSymlinksInPath isEqual:file]) return 4;
+#if ORCHID_CLOSURE_FILES
+            // Generated from a hash-pinned dependency graph on the same host.
+            // A single preinstalled version, fixed absolute paths, no executable.
+#include "ClosureFiles.h"
+            if (![allowedImages containsObject:file]) return 4;
+#else
+            NSArray *frameworks=@[@"IDEKit",@"IDEFoundation",@"DVTFoundation",@"DVTKit",
+                @"DVTSystemPrerequisites",@"DVTSystemPrerequisitesUI"];
+            if (![frameworks containsObject:name] ||
+                ![file containsString:[NSString stringWithFormat:@"/%@.framework/",name]]) return 4;
+#endif
+        }
         BOOL readable=access(file.fileSystemRepresentation,R_OK)==0;
         BOOL before=mapped(file);
         dlerror();

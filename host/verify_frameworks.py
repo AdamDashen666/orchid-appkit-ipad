@@ -15,7 +15,7 @@ def category(msg):
         if any(v in msg.lower() for v in keys):return label
     return 'other'
 
-def validate(data,preflight=None,log=None):
+def validate(data,preflight=None,log=None,*,libraries=None):
     stored={}
     if preflight:
         for f in Path(preflight).glob('Preflight-*/preflight.json'):
@@ -28,8 +28,10 @@ def validate(data,preflight=None,log=None):
     rows=data['observations']
     versions=data['originals']
     require((len(versions) in [1,2] or set(versions)=={'27.1','27.2','27.3'}) and '(M4)' in data['device']['device'],'unexpected test inputs')
+    selected=LIBRARIES if libraries is None else libraries
+    require(selected and len(selected)==len(set(selected)),'bad input sequence')
     require([(r['version'],r['name']) for r in rows]==[('control',s) for s in CONTROLS]+
-            [(version,s) for version in versions for s in LIBRARIES],'wrong framework sequence')
+            [(version,s) for version in versions for s in selected],'wrong framework sequence')
     for v,b in versions.items():
         require(re.fullmatch('[a-f0-9]{64}',b['sha']) and b['sha']==b['after'],'launcher changed')
         if preflight:require(stored[v,'Xcode'][0]==b['sha'],'launcher sample differs')

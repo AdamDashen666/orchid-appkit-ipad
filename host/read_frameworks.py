@@ -40,10 +40,14 @@ def main():
             paths=[p.resolve() for p in libs if p.is_file()]
             require(len(paths)==1 and root in paths[0].parents,'unexpected library')
             samples.append((version,paths[0]))
+    exercise(samples,sources,probe)
+
+def exercise(samples,sources,probe,libraries=None,reference=None):
     device,spec=create()
     try:
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=520)
         data=dict(device=spec,originals={v:dict(sha=sha(path)) for v,path in sources.items()},observations=[])
+        if reference is not None:data['reference']=reference
         def save():(OUT/'read.json').write_text(json.dumps(data,indent=2)+'\n')
         for version,p in samples:
             row=dict(version=version,name=p.name,sha=sha(p) if p.is_file() else None)
@@ -78,7 +82,7 @@ def main():
             print('FRAMEWORK_OPEN',version,p.name,a['preflight'],b['opened'],b['principal'],category(b['error']),flush=True)
         for v,path in sources.items():data['originals'][v]['after']=sha(path)
         save()
-        validate(data)
+        validate(data,libraries=libraries)
         print('FRAMEWORK_COMPLETE',len(samples))
     finally:
         run('xcrun','simctl','shutdown',device)
