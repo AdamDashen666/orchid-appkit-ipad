@@ -7,6 +7,11 @@ on:
         type: boolean
         required: false
         default: false
+      usage:
+        description: Observe GUI code mappings and tool processes on xcode-27 with newest selected
+        type: boolean
+        required: false
+        default: false
       target:
         description: Choose a host image to repeat or use all three
         type: choice
@@ -30,9 +35,13 @@ jobs:
         shell: bash
         env:
           NEWEST: ${{ inputs.newest }}
+          ORCHID_GUI_USAGE: ${{ inputs.usage }}
         run: |
           mkdir -p work out
           test "$(uname -m)" = arm64
+          if [[ "$ORCHID_GUI_USAGE" == true ]]; then
+            [[ "$NEWEST" == true && "${{ matrix.runner }}" == xcode-27 && "$RUNNER_ENVIRONMENT" == github-hosted ]]
+          fi
           if [[ "$NEWEST" == true ]]; then export DEVELOPER_DIR="$(python3 host/sdk_types.py --newest)"; fi
           (sw_vers; xcodebuild -version; xcrun xed --help || true) > out/environment.txt 2>&1
           ruby editor/example.rb

@@ -44,6 +44,10 @@ def main():
              'checkFirstLaunch':reply('xcodebuild','-checkFirstLaunchStatus'),
              'initial':projects(project),'samples':[]}
     print('CONTROL_AND_PREREQUISITES',details,flush=True)
+    activity=None
+    if os.getenv('ORCHID_GUI_USAGE')=='true':
+        from mac_usage import Activity
+        activity=Activity(app)
     def save():
         Path('out/ide.json').write_text(json.dumps(details,indent=2))
     details['open']=reply('open','-a',app,project)
@@ -81,6 +85,7 @@ def main():
                     if step['result']==0:time.sleep(1)
         save()
         if requested is not None and len(state['apps'])==1 and expected in markers(state['apps'][0]):
+            if activity:activity.take(stage,state['second'])
             plan.pop(0)
             print('EDITOR_OBSERVED',stage,expected,flush=True)
             requested=None
@@ -90,9 +95,10 @@ def main():
     if plan:raise RuntimeError('Unconfirmed editor position: '+str(plan[0][:2]))
     if os.environ.get("ORCHID_IDE_BUILD")=="1":
         from build import observe
-        details["guiBuild"]=observe()
+        details["guiBuild"]=observe(activity.tick if activity else None)
         print("GUI_BUILD",details["guiBuild"],flush=True)
         save()
+        if activity:activity.take('build',round(time.monotonic()-checkpoint,1))
     # Run the CLI only after observing the GUI. Do not attribute its results to the GUI.
     build=run('xcodebuild','-project',project,'-scheme','TrailStats','-configuration','Release',
               '-derivedDataPath','work/HostBuild','-destination','platform=macOS,arch=arm64',
@@ -103,6 +109,7 @@ def main():
         details['cli']['result']=reply('work/HostBuild/Build/Products/Release/TrailStats')
     save()
     print('CLI',details['cli'],flush=True)
+    if activity:activity.finish()
     assert details['open']['status']==0 and any(s['apps'] for s in details['samples'])
     assert details['cli'].get('result',{}).get('info')=='Total: 42 km'
 if __name__=='__main__':main()

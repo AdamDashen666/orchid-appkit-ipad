@@ -14,7 +14,7 @@ def process_names():
            "Xcode","SourceKitService.xpc","xcodebuild","com.apple.dt.Xcode.sourcecontrol.Git","clangd","lldb-rpc-server"}
     return {Path(line.strip()).name for line in call("ps","-axo","comm=").stdout.splitlines()} & known
 
-def observe():
+def observe(tick=None):
     assert os.environ.get('GITHUB_ACTIONS')=='true'
     data=(Path.home()/'Library/Developer/Xcode/DerivedData').resolve()
     def products():
@@ -34,6 +34,7 @@ def observe():
     names=set()
     last=0
     while time.monotonic()-start<110:
+        if tick:tick()
         names.update(process_names())
         files=products()
         if len(files)==1:
