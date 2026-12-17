@@ -21,7 +21,7 @@ on:
         options: ["11","13"]
         default: "13"
       standalone:
-        description: Check the archived 0.15.2 inputs and launch three apps without rebuilding
+        description: Check the archived 0.15.2 or 0.15.3 inputs and launch three apps without rebuilding
         type: boolean
         default: false
 permissions:

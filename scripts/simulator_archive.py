@@ -1,4 +1,4 @@
-"""Offline inspection of the frozen 0.15.2 simulator archive.
+"""Offline inspection of either frozen 0.15.2 or 0.15.3 simulator archive.
 Only --smoke creates a simulator. It never selects a previously existing device.
 The reference programs are Mac-built controls, not projects exported by the editor.
 """
@@ -10,6 +10,8 @@ from install import cli,data,digest,require,run
 from install_test import install_own
 
 EXPECTED='03c4d15ab622697fe15b1ffc8c57869626fbfd8cfd9b3a06c254f9f8d19dd7b7'
+REVISED='8f9b91888173b336dd456449bfb7b901086fa8dea90479a974aa7f2528ed7ed1'
+VERSIONS={EXPECTED:('26','0.15.2'),REVISED:('27','0.15.3')}
 SIZE=378294784
 HOME='work/iphonesimulator/Payload/Orchid.app'
 APPS={
@@ -31,12 +33,13 @@ def member_ok(item):
     require(name in ['out/native-output.txt','out/simulator-sha256.txt'] or
             any(name==app or name.startswith(app+'/') for app,_,_ in APPS.values()),'unexpected file root')
 
-def inspect(archive,unpack=None):
+def inspect_archive(archive,unpack=None):
     require(archive.is_file() and not archive.is_symlink() and archive.stat().st_size==SIZE,'wrong input size or file')
     with archive.open('rb') as source:
         h=hashlib.sha256()
         for chunk in iter(lambda:source.read(2**20),b''):h.update(chunk)
-        require(h.hexdigest()==EXPECTED,'wrong 0.15.2 archive digest')
+        identifier=h.hexdigest()
+        require(identifier in VERSIONS,'unknown simulator archive digest')
         source.seek(0)
         with tarfile.open(fileobj=source,mode='r:') as stream:
             entries=stream.getmembers()
@@ -57,7 +60,7 @@ def inspect(archive,unpack=None):
                     require(name==prefix+'/Info.plist' and info['CFBundleIdentifier']==package and
                             info['CFBundleSupportedPlatforms']==['iPhoneSimulator'],'wrong app')
                     if app=='Orchid':
-                        require((info['CFBundleVersion'],info['CFBundleShortVersionString'])==('26','0.15.2'),'wrong release')
+                        require((info['CFBundleVersion'],info['CFBundleShortVersionString'])==VERSIONS[identifier],'wrong release')
                 if b[:4]==b'\xcf\xfa\xed\xfe':
                     require(name in BINARIES and (item.mode & 0o111),'unexpected executable')
                     tags=[struct.unpack_from('<III',b,pos+8)for cmd,pos,size in commands(b)if cmd==0x32]
@@ -78,8 +81,11 @@ def inspect(archive,unpack=None):
                     target.chmod(0o755 if name in BINARIES else 0o644)
             require(declared==observed and set(observed)==BINARIES,'executable inventory differs')
             require(len(rules)==132,'missing build rules')
-            print('SIMULATOR_ARCHIVE_PASS',EXPECTED,'6 executable images, 132 rules, 3 simulator apps',flush=True)
-            return observed,rules
+            print('SIMULATOR_ARCHIVE_PASS',identifier,'6 executable images, 132 rules, 3 simulator apps',flush=True)
+            return observed,rules,identifier
+
+def inspect(archive,unpack=None):
+    return inspect_archive(archive,unpack)[:2]
 
 def profile(devices,runtimes,runtime,inches):
     # Display names can be shared by multiple memory configurations.
@@ -103,9 +109,10 @@ def checked_profile(value):
                      value['runtime'],name.split()[2][:2])
     require(all(value[k]==v for k,v in expected.items()),'profile mismatch')
 
-def validate(record,images):
+def validate(record,images,identifier=EXPECTED):
     d=json.loads((record/'smoke.json').read_bytes())
-    require(d['tar']==EXPECTED and d['binaries']==images and d['disposed'] is True,'different images or incomplete cleanup')
+    require(identifier in VERSIONS and d['tar']==identifier and d['binaries']==images and d['disposed'] is True,
+            'different images or incomplete cleanup')
     checked_profile(d)
     require(set(d['apps'])==set(APPS),'not all apps tested')
     pids=set()
@@ -132,13 +139,13 @@ def check_signature(path):
         require(result.returncode==124,'strict signature verification failed: '+result.stderr[:500])
     raise RuntimeError('strict signature verification timed out twice')
 
-def smoke(root,record,images,runtime,inches):
+def smoke(root,record,images,runtime,inches,identifier=EXPECTED):
     require(sys.platform=='darwin' and platform.machine()=='arm64','use Apple Silicon macOS with Xcode')
     require(not record.exists() and record.parent.is_dir(),'choose a new output folder')
     chosen=profile(data('devicetypes'),data('runtimes'),runtime,inches)
     for prefix,_,_ in APPS.values():check_signature(root/prefix)
     record.mkdir()
-    state=dict(**chosen,binaries=images,tar=EXPECTED,apps={},disposed=False)
+    state=dict(**chosen,binaries=images,tar=identifier,apps={},disposed=False)
     def save():
         (record/'smoke.json').write_text(json.dumps(state,indent=2,sort_keys=True)+'\n',encoding='utf8')
     save()
@@ -171,7 +178,7 @@ def smoke(root,record,images,runtime,inches):
         cli('xcrun','simctl','delete',target,timeout=180)
         state['disposed']=True
         save()
-    validate(record,images)
+    validate(record,images,identifier)
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
@@ -184,7 +191,7 @@ if __name__=='__main__':
     if args.smoke:
         with tempfile.TemporaryDirectory(prefix='Orchid-archive-') as temp:
             root=Path(temp).resolve()
-            images,rules=inspect(args.archive,root)
-            smoke(root,args.smoke.resolve(),images,args.runtime,args.inches)
-    else:images,rules=inspect(args.archive)
-    if args.record:validate(args.record,images)
+            images,rules,identifier=inspect_archive(args.archive,root)
+            smoke(root,args.smoke.resolve(),images,args.runtime,args.inches,identifier)
+    else:images,rules,identifier=inspect_archive(args.archive)
+    if args.record:validate(args.record,images,identifier)
