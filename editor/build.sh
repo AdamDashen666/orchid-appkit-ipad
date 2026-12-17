@@ -1,11 +1,17 @@
 #!/bin/bash
 set -euo pipefail
 mkdir -p work out
+consoleFlag=-UORCHID_REFINED_CONSOLE
+if [[ "${ORCHID_0153:-0}" = 1 ]]; then
+  [[ "${ORCHID_STUDIO:-}" = 1 ]] || { echo "0.15.3 requires the Studio plan"; exit 1; }
+  export ORCHID_MATCH_ALERT_STYLE=1
+  consoleFlag=-DORCHID_REFINED_CONSOLE=1
+fi
 mac=work/Orchid.app/Contents/MacOS
 mkdir -p "$mac" work/Orchid.app/Contents/Resources
 python3 editor/host.py work/Host.m
 cat cocoa/Views.m navigator/Table.m editor/OpenPanel.m >> work/Host.m
-xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc native/TestConsole.m -framework Foundation -o work/TestConsole
+xcrun --sdk macosx clang -target arm64-apple-macos14.0 "$consoleFlag" -fobjc-arc native/TestConsole.m -framework Foundation -o work/TestConsole
 work/TestConsole | tee out/console-tests.txt
 for name in Workspace Editor Runner Project Collection FileIndex Sidebar Import Selection; do
   xcrun --sdk macosx clang -target arm64-apple-macos14.0 -fobjc-arc -c "editor/$name.m" -o "work/$name.o"
@@ -34,7 +40,7 @@ for sdk in iphonesimulator iphoneos; do
   if [[ "${ORCHID_STUDIO:-}" = 1 ]]; then minimum=18.0; fi
   target="arm64-apple-ios$minimum"
   if [[ "$sdk" = iphonesimulator ]]; then target+=-simulator; platform=iossimulator; fi
-  aliases=()
+  aliases=("$consoleFlag")
   for name in Font Color Image; do
     aliases+=(-Xlinker -alias -Xlinker "_OBJC_CLASS_\$_Studio$name" -Xlinker "_OBJC_CLASS_\$_NS$name")
   done

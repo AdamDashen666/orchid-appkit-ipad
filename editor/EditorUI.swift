@@ -498,6 +498,12 @@ final class EditorUI: XCTestCase {
         #endif
         output("4 个源文件")
         output("LLD    0")
+        #if ORCHID_REFINED_CONSOLE
+        let pulseConsole=app.textViews["console"].value as? String ?? ""
+        XCTAssertTrue(pulseConsole.contains("Pulse-01.ipa"))
+        XCTAssertFalse(pulseConsole.contains("CoreText note:"))
+        print("ORCHID_PULSE_CONSOLE_PASS")
+        #endif
         capture("Pulse-Project")
         print("ORCHID_PULSE_PASS")
         // Archived builds 14 and older do not include the workspace sample.

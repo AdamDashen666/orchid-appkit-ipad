@@ -18,6 +18,11 @@ on:
         description: SHA-256 of that studio.tar.gz
         required: false
         type: string
+      refined:
+        description: Build 0.15.3 with unsigned NSAlertStyle and the full Pulse console regression (requires engine and plan)
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
   actions: read
@@ -138,6 +143,8 @@ jobs:
           fi
       - name: Build Mac and convert editor
         shell: bash
+        env:
+          ORCHID_0153: ${{ inputs.refined && '1' || '0' }}
         run: bash editor/build.sh 2>&1 | tee out/build.log
       - name: Launch the unconverted AppKit application in an isolated workspace
         run: python3 editor/mac_smoke.py

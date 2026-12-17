@@ -73,6 +73,9 @@ def replay(folder,reference=None):
     metadata=load(folder/'component-reference.json')
     expected=metadata['report']
     require(expected['target']=='simulator' and expected['schema']==1 and set(metadata['hashes'])==set(PARTS),'wrong control')
+    refined=int(expected['build'])>=27
+    if refined:
+        require(ui.count('ORCHID_PULSE_CONSOLE_PASS')==1,'no complete Pulse console check')
     hashes={line.split()[-1].split('/')[-1]:line.split()[0] for line in
             (folder/'simulator-sha256.txt').read_text().splitlines()}
     require(all(v==hashes[k] for k,v in metadata['hashes'].items()),'different simulator build')
@@ -84,7 +87,8 @@ def replay(folder,reference=None):
         device,_=device_reference(ipa)
         require(device['build']==expected['build'] and device['specs']==expected['specs'] and
             device['components']['Orchid']==expected['components']['Orchid'],'device rules or main program differs')
-        require((folder/'console-tests.txt').read_text().strip()=='CONSOLE_DIAGNOSTICS_PASS 10','no diagnostic controls')
+        checks=20 if refined else 10
+        require((folder/'console-tests.txt').read_text().strip()==f'CONSOLE_DIAGNOSTICS_PASS {checks}','no diagnostic controls')
     else:
         require((folder/'identity.log').is_file(),'missing primary editor or independent repeat')
     print('COMPONENT_REPLAY_PASS',folder.name)

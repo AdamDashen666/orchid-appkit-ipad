@@ -7,6 +7,8 @@ if os.environ.get('ORCHID_SOURCE_ENGINE'):
 if os.environ.get('ORCHID_STUDIO')=='1':
     if not os.environ.get('ORCHID_SOURCE_ENGINE'):raise ValueError('source compiler required')
     common.update(CFBundleShortVersionString="0.15.2",CFBundleVersion="26")
+    if os.environ.get('ORCHID_0153')=='1':
+        common.update(CFBundleShortVersionString="0.15.3",CFBundleVersion="27")
 if sdk=="macosx":
     Path("work/Orchid.app/Contents/Info.plist").write_bytes(plistlib.dumps(dict(common,LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)))
     sys.exit()
