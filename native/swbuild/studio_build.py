@@ -25,8 +25,13 @@ def build(tag,project,output,license_text):
     sdk,platform=('iphoneos','IOS') if tag=='device' else ('iphonesimulator','IOSSIMULATOR')
     sdkversion=cli('xcrun','--sdk',sdk,'--show-sdk-version',timeout=160)
     flags=build_flags(tag)+['-Xlinker','-headerpad_max_install_names']
+    backend=os.environ.get('ORCHID_SWB_BACKEND','native-root')
+    print('STUDIO_BACKEND',tag,backend,flush=True)
     status=call(tag+'-OrchidPlan',flags+['--product','OrchidPlan'],1900)
     require(status==0,'could not compile the editor build service for '+tag)
+    job=(output/(tag+'-OrchidPlan.log')).read_text(errors='replace')
+    require('[-Wincompatible-sysroot]' not in job and (backend!='driver' or
+        '--build-system native' not in job),'unexpected cross-compilation options')
     folder=Path(subprocess.check_output(flags+['--show-bin-path'],cwd=project,text=True,timeout=210).strip())
     require(folder.is_dir() and project in folder.resolve().parents,'unrecognized product directory')
     root=project.parent/'studio-payload'/sdk

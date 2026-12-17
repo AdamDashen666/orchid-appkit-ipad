@@ -72,8 +72,11 @@ def build_flags(tag):
     if tag!='mac':
         # Keep the host manifest separate from the two cross-compilation jobs.
         os.environ.pop('SDKROOT',None)
-        flags.extend(['--build-system','native','-Xlinker','-syslibroot','-Xlinker',path,
-                      '-Xswiftc','-Xclang-linker','-Xswiftc','-isysroot','-Xswiftc','-Xclang-linker','-Xswiftc',path])
+        backend=os.environ.get('ORCHID_SWB_BACKEND','native-root')
+        require(backend in ['native-root','driver'],'unknown backend')
+        if backend=='native-root':
+            flags.extend(['--build-system','native','-Xlinker','-syslibroot','-Xlinker',path])
+        flags.extend(['-Xswiftc','-Xclang-linker','-Xswiftc','-isysroot','-Xswiftc','-Xclang-linker','-Xswiftc',path])
     return flags
 
 def build(tag,product):
