@@ -67,7 +67,12 @@ static NSString *const stackKey=@"org.localtest.orchidink.stack";
 - (void)curveToPoint:(CGPoint)p controlPoint1:(CGPoint)a controlPoint2:(CGPoint)b {
     [self.path addCurveToPoint:p controlPoint1:a controlPoint2:b];
 }
-- (void)closePath {[self.path closePath];}
+- (void)closePath {
+    if (self.path.isEmpty) return;
+    [self.path closePath];
+    // The Mac client sees an explicit move to the beginning of the closed subpath.
+    [self.path moveToPoint:self.path.currentPoint];
+}
 - (void)removeAllPoints {[self.path removeAllPoints];}
 - (CGPathRef)CGPath {return self.path.CGPath;}
 - (BOOL)isEmpty {return CGPathIsEmpty(self.path.CGPath);}
@@ -81,6 +86,8 @@ static NSString *const stackKey=@"org.localtest.orchidink.stack";
     CGContextRef target=NSGraphicsContext.currentContext.CGContext;
     if(!target)return;
     CGContextSaveGState(target);
+    // AppKit's default curve flatness, in the local graphics state only.
+    CGContextSetFlatness(target,0.6);
     CGContextBeginPath(target);
     CGContextAddPath(target,self.path.CGPath);
     if(stroke){CGContextSetLineWidth(target,self.lineWidth);CGContextStrokePath(target);}
@@ -115,7 +122,7 @@ NSString *const NSPasteboardTypeString=@"public.utf8-plain-text";
 - (NSString *)stringForType:(NSString *)type {
     return [type isEqualToString:NSPasteboardTypeString]?self.local.string:nil;
 }
-- (void)releaseGlobally {
+- (oneway void)releaseGlobally {
     if(!self.local)return;
     [UIPasteboard removePasteboardWithName:self.local.name];
     self.local=nil;
