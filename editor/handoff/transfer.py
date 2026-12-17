@@ -67,8 +67,8 @@ def assemble():
     (work/'Transfer.swift').write_text(frontend+methods+(src/'Handoff.swift').read_text()+'\n'+child)
     (work/'Handoff.rb').write_text(Path('editor/project.rb').read_text().replace('../editor/EditorUI.swift','Transfer.swift'))
 
-def runui(device,name,build,screens):
-    result=work/(name+'.xcresult')
+def runui(device,name,build,screens,retry=False):
+    result=work/(name+('-restart' if retry else '')+'.xcresult')
     text=out/(name+'.log')
     with text.open('wb') as f:
         rc=subprocess.run(['xcodebuild','test' if build else 'test-without-building','-project',work/'EditorChecks.xcodeproj',
@@ -76,6 +76,19 @@ def runui(device,name,build,screens):
              '-parallel-testing-enabled','NO','-only-testing:OrchidUITests/'+name,'-resultBundlePath',result],
              stdout=f,stderr=subprocess.STDOUT,timeout=1500).returncode
     lines=text.read_text(errors='replace').splitlines()
+    # A stalled test runner can exit before any case starts. Only retry
+    # that specific state on an untouched simulator, retaining the whole
+    # first log. An assertion, partial run, app failure or timeout is final.
+    if rc and not retry and name=='HandoffUI':
+        from verify_handoff import bootstrap_only
+        if bootstrap_only('\n'.join(lines)):
+            untouched=all(not any(docs(device,bid).iterdir()) for bid in ('orchidorigin','orchideditor'))
+            if untouched:
+                previous=out/'HandoffUI-bootstrap.log'
+                require(not previous.exists(),'unexpected previous runner log')
+                text.rename(previous)
+                print('HANDOFF_RUNNER_RESTART empty-documents no-test-start',flush=True)
+                return runui(device,name,build,screens,True)
     print('\n'.join([row[:270] for row in lines if any(key in row for key in ['error:','HANDOFF_','FILES_SELECT','ORCHARD_EDIT_PASS'])][:26]+lines[-10:]),flush=True)
     attach=work/(name+'-attachments')
     run('xcrun','xcresulttool','export','attachments','--path',result,'--output-path',attach,timeout=130)

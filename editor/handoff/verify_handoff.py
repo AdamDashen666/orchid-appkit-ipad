@@ -10,6 +10,13 @@ from compare_signing import snapshot
 from windows_replay import text_section
 
 def hashbytes(b):return hashlib.sha256(b).hexdigest()
+def bootstrap_only(text):
+    return ('Early unexpected exit, operation never finished bootstrapping' in text and
+            'test runner crashed while preparing to run tests' in text and
+            '** TEST FAILED **' in text and not any(k in text for k in
+            ('Test Case ', 'Test case ', 'Test Suite ', 'testCopyEditBuild', 'HANDOFF_', 'FILES_', 'ORCHARD_EDIT_PASS',
+             '** TEST SUCCEEDED **', 'XCTAssert', 'Executed 1 test')))
+
 def ordered(text,markers):
     offset=0
     for key in markers:
@@ -44,6 +51,12 @@ def inspect(folder,editor=None,emulate=False):
         require(hashes==(editor/'simulator-sha256.txt').read_text(encoding='utf8'),'different editor')
     log=read('handoff.log')
     ui=read('HandoffUI.log')
+    restart='HANDOFF_RUNNER_RESTART empty-documents no-test-start'
+    if (folder/'HandoffUI-bootstrap.log').is_file():
+        require(bootstrap_only(read('HandoffUI-bootstrap.log')) and log.count(restart)==1,
+                'invalid runner recovery')
+        ordered(log,[restart,'HANDOFF_COPY_EDIT_PASS','HANDOFF_VERIFIED'])
+    else:require(restart not in log,'missing startup failure evidence')
     if int(selected['platform'].split('.')[0])>=27:
         ordered(ui,['FILES_EXPORT_PANEL','FILES_EXPORT_COPIES Saved 2','FILES_SELECT DailyMeasure'])
     child=read('RebuiltChildUI.log')
