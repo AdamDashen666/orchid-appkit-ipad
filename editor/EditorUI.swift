@@ -129,6 +129,41 @@ final class EditorUI: XCTestCase {
         capture("Menu-Failure")
         XCTFail("No visible menu choice for \(title)\n\(app.debugDescription)")
     }
+    #if ORCHID_CAPTURE_OBJECTS
+    // The editor is the unchanged simulator archive. Only the UI test is new.
+    func testObjectIdentity() {
+        continueAfterFailure=false
+        app.launch()
+        XCTAssertTrue(app.textViews["source"].waitForExistence(timeout:25))
+        func build(_ file: String) {
+            tap("run")
+            let log=app.textViews["console"]
+            XCTAssertTrue(log.waitForExistence(timeout:10))
+            let match=NSPredicate(format:"value CONTAINS %@",file)
+            let status=XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:match,object:log)],timeout:120)
+            XCTAssertEqual(status,.completed,String(describing:log.value))
+            expect("IPA 已导出",timeout:15)
+            output(file)
+            output("Swift Build · 构建完成")
+            output("LLD    0")
+            print("ORCHID_OBJECT_BUILD",file)
+        }
+        menu("tools","新建 iPad 原生示例")
+        expect("原生示例")
+        XCTAssertEqual(app.staticTexts["file"].label,"Score.swift")
+        build("Orchard-01.ipa")
+        menu("open","Orchard-01/Orchard.xcodeproj")
+        expect("工程摘要")
+        build("Orchard-02.ipa")
+        menu("tools","新建多文件 iPad 工程")
+        expect("多文件示例")
+        menu("open","Pulse-01/Pulse.xcodeproj")
+        expect("工程摘要")
+        build("Pulse-01.ipa")
+        build("Pulse-02.ipa")
+        print("ORCHID_OBJECT_FOUR_PASS")
+    }
+    #endif
     func testEditAndReopen() {
         continueAfterFailure=false
         app.launch()

@@ -1,0 +1,43 @@
+name: Compare repeated Swift objects in the frozen simulator editor
+on:
+  workflow_dispatch:
+    inputs:
+      source_run:
+        type: string
+        description: Run containing the fixed 0.15.2 simulator archive
+        required: true
+      runtime:
+        type: choice
+        options: ["27.2","26.2","26.5"]
+        default: "27.2"
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ${{ inputs.runtime == '27.2' && 'xcode-27' || inputs.runtime == '26.5' && 'macos-26' || 'macos-15' }}
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: simulator-only
+          run-id: ${{ inputs.source_run }}
+          github-token: ${{ github.token }}
+      - name: Build the two built-in samples twice in a new M4 simulator
+        env:
+          TARGET_RUNTIME: ${{ inputs.runtime }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p work out
+          xcodebuild -version
+          python3 -B -u editor/object_paths.py out --capture simulator-only.tar --runtime "$TARGET_RUNTIME" 2>&1 | tee out/objects.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Object-pairs
+          path: out/
+          retention-days: 7
