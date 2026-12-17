@@ -40,6 +40,15 @@ def test(tag,mode,sim):
     if mode=='driver':cmd+=['-Xswiftc','-Xcc','-Xswiftc','-isysroot','-Xswiftc','-Xcc','-Xswiftc',path]
     env=os.environ.copy()
     if mode=='sdkenv':env['SDKROOT']=path
+    if mode in ('tool','toolclang'):
+        # Launch the chosen Swift driver directly. Package manifests are
+        # compiled for macOS, so never force the device SDK on the manifest.
+        env.pop('SDKROOT',None)
+        cmd=[cli('xcrun','--find','swift')]+cmd[2:]
+    if mode in ('clang','toolclang','both','via-driver'):
+        option='-Xlinker-driver' if mode=='via-driver' else '-Xclang-linker'
+        cmd+=['-Xswiftc',option,'-Xswiftc','-isysroot','-Xswiftc',option,'-Xswiftc',path]
+    if mode=='both':cmd+=['-Xlinker','-syslibroot','-Xlinker',path]
     result=subprocess.run(cmd+['-v'],cwd=work,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',timeout=440)
     text=result.stdout.replace(str(work),'<work>').replace(str(Path.home()),'<home>')
     lines=[v for v in text.splitlines() if 'warning:' in v or 'error:' in v or '/clang ' in v or '/ld ' in v or '/swiftc ' in v]
@@ -52,7 +61,11 @@ def test(tag,mode,sim):
         build=cli('xcrun','vtool','-show-build',binary)
         check=cli('otool','-L',binary)
         require('UIKit.framework/UIKit' in check and re.findall(r'^\s*platform\s+(\S+)',build,re.M)==[platform],'wrong output platform')
-        entry.update(platform=platform,sha=digest(binary),minos=re.findall(r'^\s*minos\s+(\S+)',build,re.M)[0])
+        link=[v for v in lines if '/clang ' in v and '--target='+target in v and 'Article' in v]
+        entry.update(platform=platform,sha=digest(binary),minos=re.findall(r'^\s*minos\s+(\S+)',build,re.M)[0],
+            sdkVersion=re.findall(r'^\s*sdk\s+(\S+)',build,re.M)[0],linkJobs=len(link),
+            targetSDK=any('--sysroot '+path in v for v in link),explicitRoot=any('-isysroot '+path in v for v in link))
+        require(entry['minos']=='18.0' and entry['sdkVersion']==cli('xcrun','--sdk',sdk,'--show-sdk-version'),'invalid deployment or SDK')
         if tag=='sim':
             answer=cli('xcrun','simctl','spawn',sim,binary,timeout=180)
             require(answer=='SDKSAMPLE SIMULATOR 42 UIView','wrong runtime')
@@ -67,10 +80,15 @@ def main():
     try:
         cli('xcrun','simctl','bootstatus',device,'-b',timeout=500)
         data=dict(host=cli('xcodebuild','-version'),swift=cli('xcrun','swift','--version'),device=spec,results={})
-        for mode in ['plain','link','xcrun','sdkenv','explicit','driver']:
+        modes=(['plain','tool','clang','toolclang','both','via-driver'] if os.environ.get('SDK_COMPARE')=='linker'
+                else ['plain','link','xcrun','sdkenv','explicit','driver'])
+        for mode in modes:
             for tag in ['sim','device']:
                 data['results'][mode+'-'+tag]=test(tag,mode,device)
                 (out/'sdk.json').write_text(json.dumps(data,indent=2)+'\n')
+        clean=[mode for mode in modes if all(r['status']==0 and r['warning']==0 and r['targetSDK']
+            for r in (data['results'][mode+'-'+tag] for tag in ['sim','device']))]
+        print('SDK_CLEAN',*clean)
         print('SDK_MATRIX_COMPLETE',len(data['results']))
     finally:
         run('xcrun','simctl','shutdown',device)

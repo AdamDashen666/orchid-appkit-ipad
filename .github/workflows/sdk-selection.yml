@@ -2,6 +2,10 @@ name: Compare SDK selection on a minimal SwiftPM simulator and device applicatio
 on:
   workflow_dispatch:
     inputs:
+      approach:
+        type: choice
+        options: [linker, initial]
+        default: linker
       target:
         default: macos-26
         type: choice
@@ -21,6 +25,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile and verify platform, warnings and independent simulated output
+        env:
+          SDK_COMPARE: ${{ inputs.approach }}
         shell: bash
         run: |
           mkdir -p work out
