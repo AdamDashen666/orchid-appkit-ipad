@@ -67,13 +67,13 @@ def build_flags(tag):
     sdk,target={'sim':('iphonesimulator','arm64-apple-ios18.0-simulator'),'device':('iphoneos','arm64-apple-ios18.0'),
                 'mac':('macosx','arm64-apple-macos15.0')}[tag]
     path=cli('xcrun','--sdk',sdk,'--show-sdk-path',timeout=160)
-    tool=cli('xcrun','--find','swift',timeout=160)
-    flags=[tool,'build','--disable-automatic-resolution','-j','3','--triple',target,'--sdk',path,
+    flags=['xcrun','swift','build','--disable-automatic-resolution','-j','3','--triple',target,'--sdk',path,
            '-Xswiftc','-gnone','-Xcc','-g0','-Xcxx','-g0']
     if tag!='mac':
         # Keep the host manifest separate from the two cross-compilation jobs.
         os.environ.pop('SDKROOT',None)
-        flags.extend(['--build-system','native','-Xlinker','-syslibroot','-Xlinker',path])
+        flags.extend(['--build-system','native','-Xlinker','-syslibroot','-Xlinker',path,
+                      '-Xswiftc','-Xclang-linker','-Xswiftc','-isysroot','-Xswiftc','-Xclang-linker','-Xswiftc',path])
     return flags
 
 def build(tag,product):

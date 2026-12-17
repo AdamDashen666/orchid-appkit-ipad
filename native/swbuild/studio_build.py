@@ -53,6 +53,8 @@ def build(tag,project,output,license_text):
     versions=cli('xcrun','vtool','-show-build',binary,timeout=140)
     loads=cli('xcrun','otool','-L',binary,timeout=140)
     exports=cli('xcrun','nm','-gUj',binary,timeout=190).splitlines()
+    print('STUDIO_METADATA',tag,arch,platform,sdkversion,'objc', '_OBJC_CLASS_$_OrchidPlanService' in exports,flush=True)
+    print(versions.replace(str(project.parent),'<work>'),flush=True)
     (output/(tag+'-OrchidPlan.txt')).write_text((versions+'\n'+loads+'\n').replace(str(project.parent),'<work>'))
     require(arch=='arm64' and re.findall(r'^\s*platform (\S+)',versions,re.M)==[platform] and
             re.findall(r'^\s*minos (\S+)',versions,re.M)==['18.0'] and re.findall(r'^\s*sdk (\S+)',versions,re.M)==[sdkversion],
