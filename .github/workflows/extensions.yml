@@ -1,6 +1,11 @@
 name: Matched app extension controls
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        default: all
+        type: choice
+        options: [all, macos-15, macos-26, xcode-27]
 permissions:
   contents: read
 jobs:
@@ -8,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, xcode-27]
+        runner: ${{ fromJSON((!inputs.target || inputs.target == 'all') && '["macos-15","macos-26","xcode-27"]' || format('["{0}"]', inputs.target)) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 19
     steps:

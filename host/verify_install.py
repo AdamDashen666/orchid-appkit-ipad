@@ -74,7 +74,7 @@ def verify_install(d):
 
 def verify_extension(d):
     require(d['id']==STOCK and d['binary']=='Xcode' and d['platforms']==['MacOSX'], 'extension host')
-    require(d['version'] in VERSIONS and len(set(d['entitlements']))==len(d['entitlements'])>0, 'missing signature metadata')
+    require(d['version'] in TESTED_INSTALL_VERSIONS and len(set(d['entitlements']))==len(d['entitlements'])>0, 'missing signature metadata')
     bad=[]
     for x in d['extensions']:
         correct=x['id'].startswith(STOCK+'.')
