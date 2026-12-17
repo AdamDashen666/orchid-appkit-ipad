@@ -26,6 +26,28 @@ def notices(rev,swift,sample):
             blobs.extend([f.relative_to(folder).as_posix(),f.read_text(encoding='utf8')])
     return '\n\n'.join(blobs)+'\n'
 
+def scrub_host_rpaths(binary):
+    """Remove only absolute build-host search paths emitted by SwiftPM.
+    Keep @rpath and system paths. Refuse unexpected host roots so the
+    packaging check remains strict.
+    """
+    text=cli("xcrun","otool","-l",binary)
+    paths=[]
+    for line in text.splitlines():
+        value=line.strip()
+        if value.startswith("path ") and " (" in value:
+            value=value[5:].split(" (",1)[0]
+            if value.startswith(("/Users/","/Applications/")):
+                paths.append(value)
+            elif value.startswith("@") or value.startswith(("/System/","/usr/")):
+                continue
+            else:
+                raise RuntimeError("unexpected LC_RPATH "+value)
+    for value in dict.fromkeys(paths):
+        cli("install_name_tool","-delete_rpath",value,binary)
+    if paths:
+        print("REMOVED_HOST_RPATHS",len(paths),flush=True)
+
 def package(binary,tag,out,work,license_text,forge=False):
     exe='OrchidForge' if forge else 'OrchidBuild'
     bid='org.localtest.'+exe.lower()
@@ -53,6 +75,7 @@ def package(binary,tag,out,work,license_text,forge=False):
         UISupportedInterfaceOrientations=['UIInterfaceOrientation'+s for s in ('Portrait','PortraitUpsideDown','LandscapeLeft','LandscapeRight')],
         UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,UISceneConfigurations=scenes))
     (app/'Info.plist').write_bytes(plistlib.dumps(info))
+    scrub_host_rpaths(app/exe)
     cli('codesign','--force','--sign','-',app)
     cli('codesign','--verify','--deep','--strict',app)
     arch=cli('xcrun','lipo','-archs',app/exe)
