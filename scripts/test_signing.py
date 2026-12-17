@@ -35,7 +35,9 @@ def main(path):
                         altered=bytearray(data)
                         altered[8192]^=1
                         data=bytes(altered)
-                    dest.writestr(copy.copy(member),data)
+                    # Reuse permissions. Skip recompressing a complete compiler per
+                    # negative fixture, which can dominate the offline review.
+                    dest.writestr(copy.copy(member),data,compress_type=zipfile.ZIP_STORED)
             denied(lambda:snapshot(variant),reason)
         # Use separate archives so the checker sees only one change per case.
         import shutil

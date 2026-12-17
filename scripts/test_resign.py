@@ -6,7 +6,7 @@ import argparse,datetime,plistlib,tempfile,subprocess,zipfile,re,sys,json,os
 from pathlib import Path
 from compare_signing import openssl,compare,snapshot,require
 from test_signing import denied
-def test(path,rcodesign,raw=False):
+def test(path,rcodesign,raw=False,inspect_candidate=None):
     baseline=snapshot(path,editor_export=raw)
     product=baseline[0]['info']['CFBundleExecutable']
     bid=baseline[0]['info']['CFBundleIdentifier']
@@ -58,6 +58,8 @@ def test(path,rcodesign,raw=False):
                 if p.is_file():out.write(p,p.relative_to(stage).as_posix())
         after=snapshot(candidate,True,fixture,raw)
         compare(baseline,after)
+        if inspect_candidate is not None:
+            inspect_candidate(candidate)
         require(after[0]['ent']==permissions,'entitlement round trip')
         require(all(not row['ent'] for row in after[1:]),'main entitlements applied to nested code')
         denied(lambda:snapshot(candidate,True,'NOT-IN-LIST',raw),'device not in profile')

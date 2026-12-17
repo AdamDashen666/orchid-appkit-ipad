@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="color-scheme" content="light">
+<title>原版 Xcode 与 Orchid · iPad Pro M4 实验记录</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:88px}body{margin:0;color:#16203b;background:#f7f8fa;font:15px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;--accent:#5745cb;--muted:#526078;--edge:#dfe3eb;--teal:#067061;--warn:#9e432c}a{color:var(--accent);text-underline-offset:4px}a:focus-visible,button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #009785;outline-offset:3px}header{position:sticky;top:0;z-index:7;background:#fff;border-bottom:1px solid var(--edge)}header>div,main,footer{width:min(1192px,92%);margin:auto}.row,.brand,nav,.tools,.counter,.badges,.galleryhead{display:flex;align-items:center;gap:16px}.row{min-height:70px;justify-content:space-between}.brand{gap:10px;font:700 21px/1.2 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:-.5px}nav a{font-size:14px;color:var(--muted);text-decoration:none;font-weight:600}nav a:hover,nav a.current{color:var(--accent)}.type,.mono,code,td{font-family:"SFMono-Regular",Consolas,"Liberation Mono","PingFang SC","Microsoft YaHei",monospace;font-variant-numeric:tabular-nums}.type{font-weight:600;font-size:12px;letter-spacing:1.6px;color:var(--accent);text-transform:uppercase}.row .type{color:var(--muted);letter-spacing:.5px;border-left:1px solid var(--edge);padding-left:20px}.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:68px;align-items:center;padding:52px 0 36px}h1,h2,h3,p,figure{margin:0}h1{font-size:clamp(35px,4.6vw,59px);letter-spacing:-2.1px;line-height:1.19;margin:15px 0 22px}h1 span{font-size:.74em;font-weight:580;display:block;color:var(--accent);letter-spacing:-1.2px;margin-top:7px}h2{font-size:clamp(24px,2.55vw,34px);letter-spacing:-.8px;line-height:1.35;margin:8px 0 12px}h3{font-size:19px;line-height:1.45;margin-bottom:9px}p{color:var(--muted);max-width:78ch}strong{color:#152141}p+p{margin-top:12px}.lead{font-size:17px;line-height:1.8}.hero .lead{max-width:33em}.counter{align-items:flex-start;margin:28px 0 26px;border-top:1px solid var(--edge);padding-top:20px;gap:0}.counter>div{flex:1;padding-left:20px;border-left:1px solid var(--edge)}.counter>div:first-child{padding:0;border:0}.counter b{display:block;font:600 clamp(25px,2.65vw,35px)/1.1 "SFMono-Regular",Consolas,monospace;letter-spacing:-1.6px}.counter span,.note,figcaption,footer,small{font-size:13px;color:var(--muted)}.counter span{display:block;margin-top:6px}.stop{color:var(--warn)}.ok{color:var(--teal)}.note{border-left:3px solid #c3832e;background:#fff9e9;padding:11px 16px;color:#725324}.intro-image{background:#e9e9f7;position:relative;padding:19px 17px 14px;text-align:center;overflow:hidden;border-radius:16px}.intro-image .mainpic{border:1px solid #cdcee1;box-shadow:0 8px 20px #2d2c5a17;display:block;max-height:440px;max-width:100%;margin:0 auto;background:white;object-fit:contain;border-radius:7px}.mainpic img{display:block;max-width:100%;max-height:432px;object-fit:contain;border-radius:6px}.intro-image .mainpic:hover{background:#fff}.intro-image figcaption{margin:10px 0 0;color:#3b4161}.galleryhead{gap:6px;justify-content:center;flex-wrap:wrap;margin-top:12px}.galleryhead button{background:#f8f9ff;border:1px solid transparent;min-height:31px;padding:4px 11px;border-radius:6px;color:#484979;font-size:12px}.galleryhead button.active{background:var(--accent);color:white}section:not(.hero){padding:48px 0;border-top:1px solid var(--edge)}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0}button:hover{color:var(--accent)}.layout{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:24px}.block{border:1px solid var(--edge);border-radius:13px;background:#fff;padding:24px}.block p{font-size:14px}.block .type{font-size:12px}.block h3{margin-top:8px}.summary{margin-top:23px}.scroll{border:1px solid var(--edge);border-radius:12px;background:white;overflow:auto;margin:22px 0 15px}table{border-collapse:collapse;min-width:100%;font-size:14px;white-space:nowrap;line-height:1.5;text-align:left}td,th{padding:13px 18px;border-bottom:1px solid #e6e9ef}tr:last-child td{border-bottom:0}th{position:sticky;top:0;background:#f0f2f7;color:#48536c;font-size:13px;z-index:1}tbody tr:hover{background:#f8f8fd}.chart{display:flex;border-radius:6px;overflow:hidden;height:14px;background:#e8ecf4;margin:24px 0 12px}.chart span{min-width:0}.badges{flex-wrap:wrap;gap:14px;font-size:14px;margin-bottom:14px}.badges i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}.tools{margin:23px 0 12px;gap:11px;flex-wrap:wrap}.tools input,.tools select{border:1px solid #c5cbd9;border-radius:8px;background-color:white;padding:10px 12px;font-size:14px;min-height:44px;max-width:100%}.tools input{flex:1;min-width:min(270px,100%)}.tools output{color:var(--muted);min-width:85px;text-align:right;font-size:14px}.tools+.scroll{margin-top:0;max-height:450px}.details[open]{padding-right:6px}.details summary{cursor:pointer;color:var(--accent)}.details div{font-size:12px;color:var(--muted);white-space:normal;overflow-wrap:anywhere;max-width:360px;margin:9px 0;line-height:1.65}.tiny{font-size:12px;overflow-wrap:anywhere}.method td{font-size:13px}.narrow{max-width:740px}ol{padding-left:24px}ol li{color:var(--muted);padding:4px 0 5px 7px}ol li::marker{color:var(--accent);font-weight:700}code{color:#3e3a7b;font-size:.94em;overflow-wrap:anywhere}.references{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:15px}footer{border-top:1px solid var(--edge);padding:21px 0 44px}dialog{max-width:min(96vw,970px);max-height:96vh;padding:10px 14px 15px;border:0;border-radius:14px;background:white;color:inherit}dialog::backdrop{background:#101830cc}dialog img{max-width:100%;height:auto;display:block;margin:auto}dialog>div{display:flex;justify-content:space-between;align-items:center;gap:20px;position:sticky;top:-10px;background:white;padding:6px 0 11px}dialog button{color:var(--accent);padding:5px 11px;border:1px solid var(--edge);border-radius:6px}
+.choose,.tools #clear,.tools #clear-sample{display:inline-flex;position:relative;min-height:44px;border-radius:8px;align-items:center;padding:8px 17px;font-weight:600;cursor:pointer;font-size:14px}.choose{color:#fff;background:var(--accent)}.choose:focus-within{outline:3px solid #009785;outline-offset:3px}.choose input{position:absolute;inset:0;width:100%;height:100%;min-width:0;opacity:0;cursor:pointer}.tools #clear,.tools #clear-sample{border:1px solid #c5cbd9;background:white}.answer{overflow-wrap:anywhere;background:#eff1f6;padding:13px 16px;border-radius:9px;margin-bottom:10px}.answer.ok{background:#e6f6ed}.answer.stop{background:#fff0eb}.block .tiny{font-size:13px}#device-check{scroll-margin-top:25px}.guide{margin-top:14px;font-size:14px;display:inline-block;font-weight:600}img{height:auto}.hero>div,.layout>*{min-width:0}
+@media(max-width:930px){.hero{gap:28px;padding-top:32px}.row .type{display:none}.counter>div{padding-left:10px}.counter span{font-size:12px}.block{padding:18px}.mainpic img{max-height:375px}nav{gap:17px}}
+@media(max-width:740px){.hero,.layout{grid-template-columns:1fr;gap:19px}.row{display:block;padding:12px 0 10px}.brand{font-size:18px}.brand svg{width:25px;height:25px}nav{justify-content:space-between;margin-top:10px;gap:5px}nav a{font-size:13px}html{scroll-padding-top:108px}.hero{padding:29px 0 30px}.lead{font-size:16px}h1{letter-spacing:-1px}.counter b{font-size:25px}.counter span{font-size:12px}.counter{padding-top:16px;margin:20px 0}section:not(.hero){padding:36px 0}.summary{margin-top:18px}.tools{gap:8px}.tools input{flex-basis:100%}.tools output{margin-left:auto}.tools select{font-size:13px}.block{padding:17px}td,th{padding:11px 12px}main,.row,footer{width:91%}.intro-image{padding:16px 10px 12px}.intro-image .mainpic img{max-height:min(470px,108vw)}.galleryhead button{min-height:36px}.badges{gap:7px 16px}.references{font-size:14px}}
+@media print{header,dialog,.tools,.galleryhead{display:none!important}body{font-size:11pt;background:white}.hero{gap:20px}section:not(.hero){padding:16px 0}.scroll{max-height:none!important;overflow:visible;break-inside:auto}.long{display:none}table,th,td{font-size:9pt;padding:6px}.block,tr{break-inside:avoid}h1{font-size:32pt}a{color:inherit}.chart,.badges i{print-color-adjust:exact}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+.sequence{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:21px 0 28px}
+.sequence figure{margin:0;min-width:0}
+.sequence button{padding:0;display:block;width:100%;border:1px solid var(--edge);border-radius:10px;overflow:hidden;cursor:zoom-in;background:white}
+.sequence button:hover{border-color:var(--accent)}
+.sequence button img{width:100%;height:auto;display:block;aspect-ratio:1668/2420;object-fit:contain}
+.sequence figcaption{line-height:1.65;margin:12px 0 0;overflow-wrap:anywhere}
+.sequence b{display:block;color:#202746;margin-bottom:3px;font-size:14px}
+@media(max-width:850px){.sequence{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}}
+@media(max-width:420px){.sequence b{font-size:13px}.sequence figcaption{font-size:12px}}
+.galleryhead{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-width:360px;margin-inline:auto}
+.galleryhead button{padding:5px;min-height:38px;font-size:13px}
+dialog>div{gap:8px}dialog>div strong{line-height:1.4;overflow-wrap:anywhere}
+dialog .photo-controls{display:flex;gap:6px;align-items:center;flex-shrink:0}
+dialog .photo-controls button{min-width:42px;min-height:42px;padding:5px 10px;background:#f6f5ff}
+dialog .photo-controls span{font-variant-numeric:tabular-nums;font-size:14px}
+@media(max-width:530px){dialog>div{font-size:13px;gap:4px}dialog .photo-controls{gap:3px}dialog .photo-controls button{padding:5px 7px}dialog .photo-controls span{font-size:12px}}
+@media(max-width:360px){dialog>div{flex-wrap:wrap}dialog>div .photo-controls{margin-left:auto}}
+@media(pointer:coarse){.galleryhead button{min-height:44px}}
+@media screen and (max-width:720px){
+ .long table,.long tbody{display:block;max-width:100%;white-space:normal}
+ .long thead{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+ .long tbody tr{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,.85fr) minmax(0,1fr);gap:9px 8px;
+  padding:14px;border-bottom:1px solid var(--edge)}
+ .long tbody tr:last-child{border-bottom:0}
+ .long td{min-width:0;border:0;padding:0;font-size:13px;overflow-wrap:anywhere}
+ .long td:first-child,.long .method td:nth-child(2){grid-column:1/-1}
+ .long td:not(:first-child)::before{content:attr(data-display);display:block;font:12px/1.6 system-ui,sans-serif;color:#596883}
+ .long .method td:first-child{font-weight:600}
+ .long .method td:nth-child(2){margin-top:-6px;color:var(--accent)}
+ .long .method td:nth-child(2)::before{display:none}
+ .long .details summary{font-size:14px}
+ .long .details div{max-width:none}
+ .tools select{max-width:100%}
+}
+.sequence.ink{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ink button img{aspect-ratio:auto}
+@media(max-width:620px){.sequence.ink{grid-template-columns:1fr}.ink figure{max-width:310px;justify-self:center}}
+dialog>div{z-index:1}
+#magnify{border:0;border-radius:0;padding:0;display:block;background:transparent;max-width:100%;margin:0 auto;cursor:zoom-in}
+#magnify img{max-height:calc(96vh - 98px);max-height:calc(96dvh - 98px);object-fit:contain}
+#magnify[aria-pressed=true]{cursor:zoom-out;width:100%;max-height:calc(96vh - 98px);max-height:calc(96dvh - 98px);overflow:auto;overscroll-behavior:contain}
+#magnify[aria-pressed=true] img{max-height:none;max-width:none;width:max(100%,760px)}
+@media(max-width:460px){#magnify img{max-height:calc(96dvh - 129px)}}
+@media(max-width:460px){#magnify[aria-pressed=true]{max-height:calc(96dvh - 129px)}}
+</style>
+</head>
+<body>
+<header><div class="row">
+<div class="brand"><svg width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5745cb"/><path d="m11 11-5 5 5 5m10-10 5 5-5 5m-3-14-4 18" stroke="#fff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>Orchid <span class="type">iPad Pro · M4</span></div>
+<nav aria-label="实验目录"><a href="#intro" class="current">总览</a><a href="#stock">原版启动</a><a href="#loads">动态库</a><a href="#appkit">AppKit</a><a href="#studio">本机构建</a></nav></div></header>
+<main>
+<section class="hero" id="intro">
+<div><div class="type">@@UPDATEVERSION@@@@VERSION@@</div>
+<h1>在 iPad 上开发<span>Xcode 移植实验记录</span></h1>
+<p class="lead"><strong>原版 Xcode 仍未在 iPadOS 上启动。</strong>自研编辑器 Orchid 已能在 M4 模拟器内编辑 Swift、运行命令行示例，并把支持的工程打包为设备 IPA。</p>
+<div class="counter"><div><b class="stop">0 / 6</b><span>原版安装成功</span></div><div><b class="stop">@@GUIOPEN@@ / @@TESTEDGUI@@</b><span>原版库加载成功</span></div><div><b class="ok">5 / 6</b><span>示例构建成功</span></div></div>
+<p class="note">第 3 次构建故意输入类型错误，修正后已恢复。@@NEWSCREEN@@全部 iPad 界面来自模拟器。<span style="white-space:nowrap">NB 助手</span>重签和 M4 真机运行仍待验证。</p>
+<a class="guide" href="#device-check">对照 iPad 自检报告 ↓</a>
+</div>
+<figure class="intro-image"><button type="button" class="mainpic" aria-label="放大当前截图" id="zoom"><img id="photo" src="@@PHOTO@@" alt="文件与源码"></button><figcaption id="caption" aria-live="polite">在本地项目树中浏览并筛选文件</figcaption><div id="gallery" class="galleryhead" role="group" aria-label="切换模拟器截图"></div></figure>
+</section>
+<section id="stock">
+<div class="type">01　/　macOS → iPadOS</div>
+<h2>六个原版都停在安装阶段</h2>
+<p>同一个示例在六套 macOS 版 Xcode 的图形界面和命令行中都输出 <code>Total: 42 km</code>。在对应的 iPad 模拟器上，系统安装服务拒绝了原包中的扩展标识符。再发起启动时，系统找不到已安装的应用。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="各版本依赖对照"><table><thead><tr><th>Xcode</th><th>模拟器系统</th><th>包内映像</th><th>依赖边</th><th>系统绝对路径</th><th>AppKit 强引用</th><th>缺少提供方</th></tr></thead><tbody>@@VERSIONS@@</tbody></table></div>
+<p class="tiny">包内映像包括主程序。“缺少提供方”只统计 AppKit 强引用中，在这次扫描的 SDK 和适配层里都没找到同名导出的部分。表格可横向滚动。</p>
+<div class="layout">
+<article class="block"><div class="type">安装对照</div><h3>扩展标识符是首个报错</h3><p>原包中的 <code>DVTFeedbackReportingDiagnosticExtension.appex</code> 未通过前缀校验。自写对照程序只改变标识符关系时，正确的前缀能够通过。即使跨过此处，依赖库与 AppKit 也有独立的兼容问题。</p></article>
+<article class="block"><div class="type">进程对照</div><h3>直接调用仍进入 Mac 的 AppKit</h3><p>在 27.1 和 27.3 两次 <code>simctl spawn</code> 记录中，崩溃报告与原进程的 PID 一致。堆栈从 <code>NSApplicationMain</code> 进入 Mac 的服务注册，随后触发 SIGABRT，退出状态 134。未观察到 iPad 版 Xcode 窗口。</p></article>
+</div>
+</section>
+<section id="loads">
+<div class="type">02　/　Xcode 27.3 · dlopen</div>
+<h2>IDEKit 相关的 @@LIBRARYCOUNT@@ 个库均未成功载入</h2>
+<p>@@SAMPLING@@其中 @@ACCEPTED@@ 个通过了模拟器预检。实际打开时，每个库都用单独进程测试。相同环境下，自写模拟器库可加载并返回 42。</p>
+<p>从主程序出发只有 2 个包内库可沿静态依赖到达。从 IDEKit 出发能到达其余 77 个库，也包括这 2 个。展开库名可看最短路径、SHA-256 和链接缺口。路径说明引用关系，实际加载顺序可能不同。</p>
+<div class="tools"><input type="search" id="filter-load" autocomplete="off" placeholder="搜索库名、路径或摘要" aria-label="搜索动态库"><select id="kind-load" aria-label="按加载错误筛选"><option value="">所有加载错误</option><option value="platform">平台不兼容 · @@PLATFORMCOUNT@@</option><option value="architecture">架构不兼容 · @@ARCHCOUNT@@</option></select><select id="where-load" aria-label="按依赖路径与符号筛选"><option value="">全部依赖路径</option><optgroup label="来源"><option value="strongPath">静态依赖 · 78</option>@@OPTIONAL@@</optgroup><optgroup label="静态引用起点"><option value="both">两个起点共有 · 2</option><option value="principalOnly">仅 IDEKit 一侧 · 76</option></optgroup><optgroup label="SDK 名称匹配"><option value="noDirectGap">本库未见缺口 · 39</option><option value="noWalkGap">包括依赖未见缺口 · 26</option></optgroup></select><output id="count-load" aria-live="polite"></output></div>
+<div class="scroll long" role="region" tabindex="0" aria-label="动态库加载结果"><table><thead><tr><th>库名</th><th>架构</th><th>预检</th><th>实际加载</th></tr></thead><tbody id="rows-load"></tbody></table></div>
+<p class="tiny">测试环境为 ARM64 的 iPad Pro M4 模拟器，运行时 27.2。包内的 <code>Evidence/ClosureLoads/load.csv</code> 和 <code>Evidence/Routes</code> 分别保存实测和依赖关系。缺口计数按单个库统计，库之间会有重复。</p>
+<p><b>即使名称匹配，平台检查依然会失败。</b>有 26 个库连同其包内依赖，在这次 SDK 扫描中没有缺路径、缺强符号或提供方不同的记录。它们的实际加载全部报告平台不兼容。这项扫描排除了可选库、弱符号及动态查找。</p>
+<h3 class="summary">原版 Xcode 打开工程以后</h3>
+<p>在 Mac 上让 Xcode 27.3 打开工程、切换源文件并构建。前三次采样看到同样的 366 个包内 Mach-O 文件，构建后多出 6 个。它们合计强引用 1,027 个不同的 AppKit 名称，比启动图多 492 个。@@GUINOTE@@</p>
+<p class="tiny">这里的文件来自 Mac 主进程的文本映射。文件存在于映射中无法证明执行了其中每个方法。只在模拟器中单独试载了 @@TESTEDGUI@@ 个库，另 @@UNTESTEDGUI@@ 个文件没有参与这项试载。展开文件名可查看路径、摘要和导入符号。强引用数按文件统计，不能相加。</p>
+<div class="tools"><input id="filter-gui" type="search" aria-label="搜索工程文件或引用" placeholder="搜索 SourceEditor 或 _NSFont" autocomplete="off"><select id="kind-gui" aria-label="按文件来源筛选"><option value="">全部包内映射</option><option value="static">启动图含主程序 · 79</option><option value="principal">可选库 · 6</option><option value="session">打开工程后另见 · 287</option></select><select id="where-gui" aria-label="按观测条件筛选"><option value="">全部观测条件</option><option value="late">构建后才出现 · 6</option><option value="dual">同时标记 Mac Catalyst · 18</option><option value="tested">已有独立加载测试 · @@TESTEDGUI@@</option></select><output id="count-gui" aria-live="polite"></output></div>
+<div class="scroll long" role="region" tabindex="0" aria-label="工程映射文件"><table><thead><tr><th>包内文件</th><th>首次看到</th><th>AppKit 强引用</th><th>启动图外的名称</th><th>模拟器单独试载</th></tr></thead><tbody id="rows-gui"></tbody></table></div>
+<h3 class="summary">主类 IDEApplication 来自哪里</h3>
+<p>Mac 客户端在预检后仍然查不到主类。打开原版 IDEKit 后，类注册成功，地址与该库的导出一致，直接父类是 <code>NSApplication</code>。此实验没有创建 IDE 窗口。表格取自带 Xcode 包内搜索路径的客户程序，两列注册状态分别对应 Mac 和模拟器。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="主类注册对照"><table><thead><tr><th>Xcode</th><th>静态依赖</th><th>Mac 实际载入</th><th>额外载入</th><th>未载入</th><th>Mac 主类</th><th>模拟器主类</th></tr></thead><tbody>@@PRINCIPALS@@</tbody></table></div>
+<p class="tiny">按 Xcode 包内路径计数，包含 IDEKit 自身。16.4、26.3、26.6 各有一条未载入路径。对应文件 <code>libXCTestSwiftSupport.dylib</code> 在同一版本中有两份，内容相同，只观察到其中一条路径。详见 <code>Evidence/Principal</code>。</p>
+<article class="block summary"><div class="type">跨平台对照　/　DVTSystemPrerequisitesUI</div>
+<h3>同一框架在 Mac 上能找到修复函数</h3>
+<p>Xcode 27.3 的启动器直接引用 <code>DVTRunModalFirstLaunchRepair</code>。自写的 Mac 客户端最初因找不到依赖库而失败。只为测试客户端加上预装 Xcode 的 <code>SharedFrameworks</code> 和 <code>Frameworks</code> 目录后，加载成功，返回地址也属于目标库。相同文件在 iPad 模拟器上因架构不兼容被拒绝。测试没有调用该私有函数。</p></article>
+</section>
+<section id="appkit">
+<div class="type">03　/　AppKit · Objective-C</div>
+<h2>能找到符号，还要验证方法行为</h2>
+<p>按同名强引用统计，模拟器系统与 Orchid 适配层合计能解析原版启动器的 @@HAS_LAUNCHER@@ / @@LAUNCHER@@ 个符号。沿启动依赖继续查找，535 个 AppKit 强引用只找到 @@APPKIT_AVAILABLE@@ 个，缺少 @@APPKIT_MISSING@@ 个。地址测试没有调用这些实现。</p>
+<h3 class="summary">构建 26 的 304 组方法对照</h3>
+<div class="chart" id="chart" aria-hidden="true"></div>
+<div class="badges"><span><i style="background:#087a6c"></i>编码相同 @@SHAPES@@</span><span><i style="background:#c37c23"></i>无此方法 @@NOMETHOD@@</span><span><i style="background:#ac4d38"></i>缺少类 @@NOCLASS@@</span><span><i style="background:#6053bd"></i>编码不同 @@DIFF@@</span></div>
+<p>26.5 和 27.2 两套模拟器中的 304 项类型对照逐项一致。Xcode 27.3 启动器的字符串段中出现了 @@SAMPLES@@ 组样本涉及的 @@SPELLINGS@@ 个方法名。单看名称无法确定实际接收者、调用顺序或返回结果。例如 <code>runModal</code> 对应三个候选类。</p>
+<div class="tools"><input id="filter-method" type="search" aria-label="搜索类或方法" placeholder="搜索类或方法，如 NSAlert、runModal" autocomplete="off"><select id="kind-method" aria-label="按方法对照状态筛选"><option value="">全部结果</option><option value="same">编码相同</option><option value="noMethod">无此方法</option><option value="noClass">缺少类</option><option value="different">编码不同</option></select><select id="where-method" aria-label="按方法名出现位置筛选"><option value="">任意位置</option><option value="Xcode">启动器 27.3</option><option value="Xcode26">启动器 26.6</option><option value="IDEKit">IDEKit 27.3</option><option value="IDEKit26">IDEKit 26.6</option><option value="changed">两版位置有差异</option><option value="Orchid">Orchid</option></select><output id="count-method" aria-live="polite"></output></div>
+<div class="scroll long" tabindex="0" role="region" aria-label="方法对照结果"><table class="method"><thead><tr><th>接收类</th><th>方法</th><th>对照结果</th><th>Mac 编码</th><th>模拟器编码</th></tr></thead><tbody id="rows-method"></tbody></table></div>
+<p class="tiny">原始表 <code>Evidence/Messages</code> 还记录了继承来源和选择子文本出现位置。两版原始应用有 5 个样本的名称出现位置不同。表中“编码相同”只说明签名对得上。</p>
+<div class="layout">
+<article class="block"><div class="type">签名与行为</div><h3>同名方法不会自动确认</h3><p><code>NSAlert.runModal</code> 具有相同的类型编码，但 UIKit 适配层无法在该调用中同步等待用户。它返回中止值 −1001。真正的保存选择通过异步对话框完成。</p></article>
+<article class="block"><div class="type">构建 @@BUILD@@</div><h3>一处有符号与无符号差别</h3><p>筛选“编码不同”可找到 <code>setAlertStyle:</code>。Mac 的参数编码为 Q，构建 26 为 q。独立实验改用无符号声明后，读写类型和三种样式均通过复测。@@METHODUPDATE@@</p></article>
+</div>
+<h3 class="summary">用同一段 Mac 代码实际绘图</h3>
+<p>从工程窗口强引用中选出四个缺失名称。独立小程序 Orchid Ink 用 <code>NSBezierPath</code> 画出山脊和路径，用 <code>NSGraphicsContext</code> 保存与恢复画布。同时通过 <code>NSPasteboard</code> 和 <code>NSPasteboardTypeString</code> 检查两块临时粘贴板互不影响，全程不读写通用粘贴板。</p>
+<div class="sequence ink" id="ink-guide">@@INKPHOTOS@@</div>
+<p>Mac 与模拟器各自绘制 42、49 km 两张 800 × 336 图像。两端在对应状态下的 <strong>537,600 个像素全部相同</strong>，两个里程状态之间有 @@INKCHANGES@@ 个像素发生变化。28 个方法的类型编码也相同。</p>
+<p class="tiny">截图来自 @@INKSYSTEM@@ 模拟器。逐像素比较使用应用内原始画布，不含系统栏或外层按钮。实验只覆盖此例，尚未合并进主编辑器，原版工程样本的 864 个缺失名称仍按原测量保留。</p>
+<h3 class="summary">在本机核对 Ink 文稿</h3>
+<p>打开 Orchid Ink，点一次“增加 7 km”，再点一次“复位”。从文稿目录同时选中 <code>Ink-steps.json</code> 和 <code>Ink-42</code>、<code>Ink-49</code> 各自的 JSON 与 RGBA 文件。浏览器只在本地算摘要，不上传文稿。</p>
+<div class="tools"><label for="ink-documents" class="choose">选择五份 Ink 文稿<input type="file" multiple id="ink-documents"></label><button type="button" id="clear-ink">清除文稿比对</button></div>
+<div id="ink-answer" class="answer" role="status" aria-live="polite">等待选择五份原始文稿</div>
+<p class="tiny">这里只比较原始字节。改变 JSON 排版也会导致差异。更详细的逐像素复核可使用完整包中的 <code>Source/launch/compare_ink.py</code>。</p>
+</section>
+<section id="studio">
+<div class="type">04　/　Orchid · Swift Build</div>
+<h2>在编辑器进程里生成应用</h2>
+<p>先验证自写的最小 AppKit 窗口，再将自写 Mac 编辑器接入 UIKit 适配层。内置的开源 Swift Build 服务使用 SDK @@SDK@@ 构建，加载 132 份规则。对受支持的项目按依赖顺序调用内置 Swift、Clang 和链接器，设备端和模拟器产物分开生成。</p>
+<div class="scroll" tabindex="0" role="region" aria-label="编辑器内部构建记录"><table><thead><tr><th>次序</th><th>应用</th><th>输入</th><th>源文件数</th><th>结果</th></tr></thead><tbody>@@TX@@</tbody></table></div>
+<div class="layout">
+<article class="block"><div class="type">已复测的路径</div><h3>模拟器内编辑、打包与恢复</h3><p>界面测试系统版本为 @@SYSTEMS@@。外部文件移交测试覆盖 @@TRANSFERS@@。工程在应用内构建。测试主机另行安装模拟器产物，验证计算结果以及点击后的数值。设备 IPA 需要用有效身份另行签署。</p></article>
+<article class="block"><div class="type">功能边界</div><h3>限定工程结构与编译选项</h3><p>可处理随附示例采用的源文件和项目结构。完整 Xcode 构建设置、通用插件、脚本阶段、调试与设备部署仍未接入。命令行 Swift 示例经 WebAssembly 执行。只打开自己信任的源码。</p></article>
+</div>
+<h3 class="summary">从“文件”导入到独立运行</h3>
+<p>下图来自 27.2 模拟器，点按可放大。这个版本先由来源应用通过系统面板存储文件。Orchid 导入后编辑的是独立副本，源文件的摘要保持不变。</p>
+<div class="sequence" id="transfer-guide">@@IMPORTPHOTOS@@</div>
+<h3 class="summary">用 Windows 从源码重建三个示例</h3>
+<p>以同一份 Swift、Objective-C 和 C 源码为输入，让 Windows 使用与编辑器一致的 Clang 参数、LLD 21.1.6 和归档格式。两种目标的 6 份原始导出件都逐字节一致。表格显示每个文件 SHA-256 的前 12 位，点文件名可查看完整值。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="编辑器与 Windows 的归档比对"><table><thead><tr><th>参考导出件</th><th>设备 IPA</th><th>模拟器 ZIP</th><th>Windows 结果</th></tr></thead><tbody>@@NATIVE@@</tbody></table></div>
+<p class="tiny">仅适用于随附示例，在后续重签之前比对。对应文件位于完整包的 <code>Evidence/NativeMatch</code>。Windows 负责交叉编译，界面检查使用云端 Mac 上的模拟器。</p>
+<h3 class="summary">同进程通信与启动子进程</h3>
+<p>匿名 XPC 端点在同一进程内计算 6 × 7，六次都回复 42。随后只尝试启动程序自身的固定算术分支。比较进程号可区分两种操作。这里的行为不能代表物理 iPad 的进程权限。</p>
+<div class="scroll" role="region" tabindex="0" aria-label="进程号与返回结果"><table><thead><tr><th>环境</th><th>工具链</th><th>调用进程</th><th>XPC 服务进程</th><th>子进程</th><th>子进程结果</th></tr></thead><tbody>@@PROCESSES@@</tbody></table></div>
+<h3 class="summary">拿到 M4 实机后的三项验证</h3>
+<ol class="narrow"><li>用自己的签名先安装小型 Orchid Check，点击三次，查看两套内嵌框架是否都能执行。</li><li>在签过名的 Orchid 中打开“工具”，检查本机组件。保存组件报告，按《安装与验收》中的命令与原 IPA 对照。</li><li>先运行 TrailStats，再打包 Orchard。在设备上签署、安装导出的应用，分别记录启动、修改和重新构建的结果。</li></ol>
+<div id="device-check" class="block summary">
+<div class="type">本地检查　/　Build @@BUILD@@@@UPDATELABEL@@</div>
+<h3>对照 iPad 导出的自检报告</h3>
+<p>可选择 <code>Orchid-check.json</code>、<code>Orchid-components-01.json</code> 或 <code>Orchid-build.json</code>。页面仅在当前浏览器读取一次，不保存或上传文件。请勿选择证书、描述文件和重签包。</p>
+<div class="tools"><label for="review" class="choose">选择 JSON 报告<input id="review" type="file" accept=".json,application/json"></label><button id="clear" type="button">清除结果</button></div>
+<div id="answer" class="answer" role="status" aria-live="polite">等待选择一份本机报告</div>
+<p class="tiny">自报数据可以被修改。匹配只说明报告内容与预期一致，无法证明设备型号、签名信任、安装成功或原版 Xcode 可以运行。重签包请按《安装与验收》在本机另行检查。</p>
+</div>
+<div id="sample-check" class="block summary">
+<div class="type">本地检查　/　导出示例</div>
+<h3>对照自己的示例构建结果</h3>
+<p>从 Orchid 的文稿目录复制一份尚未重签的 Orchard、Field Notes、Pulse 示例 IPA 或 TrailStats 的 WASM。浏览器只在本机计算摘要，不解包、不执行、不上传文件。请勿选择主编辑器安装包。</p>
+<div class="tools"><label for="sample" class="choose">选择示例 IPA 或 WASM<input type="file" accept=".ipa,.wasm" id="sample"></label><button type="button" id="clear-sample">清除比对</button></div>
+<div id="sample-answer" class="answer" role="status" aria-live="polite">等待选择原始导出文件</div>
+<p class="tiny">仅核对四种示例的文件内容。相同文件名可能对应不同源码，重签也会改变摘要。匹配无法证明该文件的生成设备、签名或运行情况。</p>
+</div>
+<p class="tiny">基准包 <code>Orchid-resign.ipa</code> 的 SHA-256　<code>@@SHA@@</code></p>
+@@UPDATEFOOTER@@
+<div class="references"><a href="https://github.com/AdamDashen666/orchid-appkit-ipad" target="_blank" rel="noreferrer">公开源码与工作流 ↗</a><a href="https://github.com/zorrobyte/macos-on-ios-public" target="_blank" rel="noreferrer">上游兼容实验 ↗</a><a href="https://github.com/swiftlang/swift-build" target="_blank" rel="noreferrer">Swift Build ↗</a><a href="https://www.apple.com/legal/sla/docs/xcode.pdf" target="_blank" rel="noreferrer">Apple 许可 ↗</a></div>
+</section>
+</main>
+<footer>Orchid　/　实验快照 · 2026-12-17　　数据与截图内嵌，离线可查。仅手动打开外部链接时需要联网。</footer>
+<dialog id="preview" aria-labelledby="preview-title"><div><strong id="preview-title" aria-live="polite"></strong><span class="photo-controls"><button type="button" id="prev" aria-label="上一张截图">←</button><span id="picture-index"></span><button type="button" id="next" aria-label="下一张截图">→</button><button id="close" type="button" autofocus>关闭</button></span></div><button type="button" id="magnify" aria-label="放大查看细节" aria-pressed="false" title="轻点切换整图和细节"><img id="large" alt=""></button></dialog>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const photos=@@PHOTOS@@,loads=@@LOADS@@,methods=@@METHODS@@;
+const activity=@@GUI@@,symbolSources=@@SYMSOURCES@@;
+const photo=byId('photo'),gallery=byId('gallery');
+photos[0].img=photo.src;
+let current=0;
+function show(n){
+  current=n;
+  const item=photos[n];
+  photo.src=item.img;
+  photo.alt=item.caption;
+  byId('caption').textContent=item.caption;
+  Array.from(gallery.children).forEach((button,i)=>{
+    button.setAttribute('aria-pressed',String(n===i));
+    button.classList.toggle('active',n===i);
+  });
+}
+photos.forEach((item,n)=>{
+  const control=document.createElement('button');
+  control.type='button';
+  control.textContent=item.name;
+  control.addEventListener('click',()=>show(n));
+  gallery.append(control);
+});
+show(0);
+const preview=byId('preview');
+const magnify=byId('magnify');
+magnify.addEventListener('click',event=>{
+  const expand=magnify.getAttribute('aria-pressed')!=='true';
+  const before=byId('large').getBoundingClientRect();
+  const x=event.detail?(event.clientX-before.left)/before.width:0.5;
+  const y=event.detail?(event.clientY-before.top)/before.height:0.5;
+  magnify.setAttribute('aria-pressed',String(expand));
+  preview.scrollTop=0;
+  magnify.scrollLeft=expand?magnify.scrollWidth*x-magnify.clientWidth/2:0;
+  magnify.scrollTop=expand?magnify.scrollHeight*y-magnify.clientHeight/2:0;
+});
+let pictures=photos,picture=0;
+function present(i){
+  picture=(i+pictures.length)%pictures.length;
+  const item=pictures[picture];
+  byId('preview-title').textContent=item.name;
+  byId('picture-index').textContent=(picture+1)+' / '+pictures.length;
+  byId('large').src=item.img;
+  byId('large').alt=item.caption;
+  magnify.setAttribute('aria-pressed','false');
+  if(!preview.open)preview.showModal();
+  preview.scrollTop=0;
+  if(pictures===photos)show(picture);
+}
+byId('zoom').addEventListener('click',()=>{pictures=photos;present(current)});
+for(const group of ['transfer-guide','ink-guide']){
+  const steps=[...byId(group).querySelectorAll('figure')];
+  const series=steps.map(step=>({name:step.querySelector('b').textContent,
+    caption:step.querySelector('img').alt,img:step.querySelector('img').src}));
+  steps.forEach((step,i)=>step.querySelector('button').addEventListener('click',()=>{
+    pictures=series;present(i);
+  }));
+}
+byId('next').addEventListener('click',()=>present(picture+1));
+byId('prev').addEventListener('click',()=>present(picture-1));
+preview.addEventListener('keydown',event=>{
+  if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.metaKey||event.altKey||event.ctrlKey)return;
+  event.preventDefault();
+  present(picture+(event.key==='ArrowRight'?1:-1));
+});
+byId('close').addEventListener('click',()=>preview.close());
+preview.addEventListener('click',e=>{if(e.target===preview)preview.close()});
+const labels={same:'编码相同',noMethod:'无此方法',noClass:'缺少类',different:'编码不同',noMacMethod:'Mac 缺少方法'};
+const segments={same:'#087a6c',noMethod:'#c37c23',noClass:'#ac4d38',different:'#6053bd',noMacMethod:'#8088a7'};
+Object.entries(segments).forEach(([key,color])=>{
+  const n=methods.filter(item=>item.status===key).length;
+  if(!n)return;
+  const bar=document.createElement('span');
+  bar.style.backgroundColor=color;
+  bar.style.width=(100*n/methods.length)+'%';
+  byId('chart').append(bar);
+});
+function cell(tr,label,style){
+  const td=tr.insertCell();
+  if(style)td.className=style;
+  td.textContent=label||'—';
+  return td;
+}
+function loadRow(tr,item){
+  const expander=document.createElement('details');
+  expander.className='details';
+  const name=document.createElement('summary');
+  name.textContent=item.image;
+  expander.append(name);
+  const lines=[];
+  if(item.additional==='True'){
+    lines.push('Mac 上额外载入的可选库','记录到可选引用的库　'+item.shortRefs,
+      '本库的 AppKit 强引用名称数量为 '+item.appkitCount+'。未计入 78 个库的静态路径分析。',item.path,'SHA-256　'+item.sha256);
+  }else{
+  lines.push('从 IDEKit 出发　'+item.ide);
+  if(item.launcher)lines.push('从启动器出发　'+item.launcher);
+  lines.push('直接引用 '+item.direct+' 个包内库。SDK 中缺少 '+item.unmatched+' 条路径、'+item.absent+' 组符号，另有 '+item.other+' 处提供方不同。',
+    '含本库的依赖范围共 '+item.walk+' 个映像，'+(item.noWalkGap==='True'?'未发现上述缺口。':'存在上述缺口。'),
+    '从 IDEKit 出发有 '+item.through+' 个映像的全部路径经过此处，含该映像。',item.path,'SHA-256　'+item.sha256);
+  }
+  lines.forEach(value=>{
+    const p=document.createElement('div');
+    p.textContent=value;
+    expander.append(p);
+  });
+  tr.insertCell().append(expander);
+  cell(tr,item.architecture);
+  cell(tr,item.preflight==='True'?'通过':'拒绝');
+  cell(tr,item.result==='platform'?'平台不兼容':'架构不兼容','stop');
+}
+function activeRow(tr,item){
+  const details=document.createElement('details');
+  details.className='details';
+  const label=document.createElement('summary');
+  label.textContent=item.name;
+  details.append(label);
+  details.addEventListener('toggle',()=>{
+    if(!details.open || details.childElementCount>1)return;
+    const query=byId('filter-gui').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const rank=s=>query.some(k=>s.toLowerCase().includes(k))?1:0;
+    const symbols=[...item.symbols].sort((a,b)=>rank(b)-rank(a));
+    const labeled=symbols.map(s=>Object.hasOwn(symbolSources,s)?s+'　·　'+(symbolSources[s]||'未解析'):s);
+    const fields=[item.path,item.arch+'　'+(item.dual==='True'?'macOS 和 Mac Catalyst':'macOS'),
+      'SHA-256　'+item.sha];
+    if(symbols.length && Object.hasOwn(symbolSources,symbols[0]))
+      fields.push('构建 27 可解析 '+item.resolved+' / '+symbols.length+' 个名称');
+    fields.push(...labeled);
+    for(const v of fields){
+      const line=document.createElement('div');
+      line.textContent=v;
+      details.append(line);
+    }
+  });
+  tr.insertCell().append(details);
+  const outcomes={untested:'未单独测试',platform:'平台不兼容',architecture:'架构不兼容',none:'已打开'};
+  cell(tr,item.late==='True'?'构建后':'打开工程');
+  cell(tr,String(item.symbols.length));
+  cell(tr,item.extra);
+  cell(tr,outcomes[item.result]||item.result,item.result==='untested'?'':(item.result==='none'?'ok':'stop'));
+}
+function methodRow(tr,item){
+  cell(tr,item.receiver);
+  cell(tr,item.method);
+  cell(tr,labels[item.status],item.status==='same'?'ok':'stop');
+  cell(tr,item.mac);
+  cell(tr,item.sim);
+}
+function filter(prefix,items,status,fields,render){
+  const filterInput=byId('filter-'+prefix);
+  const state=byId('kind-'+prefix);
+  const owner=byId('where-'+prefix);
+  const out=byId('count-'+prefix);
+  const body=byId('rows-'+prefix);
+  const headers=[...body.closest('table').querySelectorAll('thead th')].map(n=>n.textContent);
+  const keywords=items.map(row=>fields.map(k=>row[k]).join(' ').toLowerCase());
+  function fill(){
+    const search=filterInput.value.trim().toLowerCase().split(/\s+/);
+    const matches=items.filter((row,i)=>(!state.value||state.value===row[status])&&
+      (!owner||!owner.value||row[owner.value]==='True')&&search.every(k=>keywords[i].includes(k)));
+    body.replaceChildren();
+    body.closest('.scroll').scrollTop=0;
+    for(const item of matches){
+      const tr=body.insertRow();
+      render(tr,item);
+      [...tr.cells].forEach((td,i)=>td.dataset.display=headers[i]);
+    }
+    if(!matches.length)cell(body.insertRow(),'无匹配结果，请更改筛选条件').colSpan=prefix==='load'?4:5;
+    out.textContent=matches.length+' / '+items.length+' 项';
+  }
+  filterInput.addEventListener('input',fill);
+  state.addEventListener('change',fill);
+  if(owner)owner.addEventListener('change',fill);
+  fill();
+}
+filter('load',loads,'result',['image','path','architecture','sha256'],loadRow);
+filter('gui',activity,'origin',['name','path','symbols','arch','sha'],activeRow);
+filter('method',methods,'status',['receiver','method'],methodRow);
+@@CHECKSCRIPT@@
+const expectedReport=@@REFERENCE@@;
+const updatedReport=@@UPDATEREF@@;
+const chooser=byId('review');
+const answer=byId('answer');
+let generation=0;
+function reportHint(text,kind=''){
+  answer.className='answer '+kind;
+  answer.textContent=text;
+}
+byId('clear').addEventListener('click',()=>{
+  generation++;
+  chooser.value='';
+  reportHint('等待选择一份本机报告');
+});
+chooser.addEventListener('change',async()=>{
+  const token=++generation;
+  const file=chooser.files[0];
+  chooser.value='';
+  if(!file)return;
+  if(!file.name.toLowerCase().endsWith('.json')||file.size<=0||file.size>65536){
+    reportHint('请选择 64 KiB 以内的 JSON 自检报告。','stop');
+    return;
+  }
+  try{
+    const bytes=await file.arrayBuffer();
+    if(generation!==token)return;
+    const result=inspectOrchidReport(new TextDecoder('utf-8',{fatal:true}).decode(bytes),expectedReport,file.size,updatedReport);
+    reportHint(result.hint,result.ok?'ok':'stop');
+  }catch(error){
+    if(generation===token)reportHint('无法读取文件。请在本机另存一份 UTF-8 格式的报告。','stop');
+  }
+});
+const exampleOutputs=@@EXPORTS@@;
+const sampleInput=byId('sample'),sampleAnswer=byId('sample-answer');
+let sampleGeneration=0;
+function sampleHint(hint,kind=''){
+  sampleAnswer.className='answer '+kind;
+  sampleAnswer.textContent=hint;
+}
+byId('clear-sample').addEventListener('click',()=>{
+  sampleGeneration++;
+  sampleInput.value='';
+  sampleHint('等待选择原始导出文件');
+});
+sampleInput.addEventListener('change',async()=>{
+  const token=++sampleGeneration;
+  const file=sampleInput.files[0];
+  sampleInput.value='';
+  if(!file)return;
+  sampleHint('正在本机计算 SHA-256…');
+  try{
+    const result=await inspectOrchidExport(file,exampleOutputs);
+    if(token===sampleGeneration)sampleHint(result.hint,result.ok?'ok':'stop');
+  }catch{
+    if(token===sampleGeneration)sampleHint('本机读取失败。请确认文件可完整访问。','stop');
+  }
+});
+const inkOriginals=@@INKORIGINALS@@;
+const inkInput=byId('ink-documents'),inkAnswer=byId('ink-answer');
+let inkGeneration=0;
+function inkMessage(hint,kind=''){
+  inkAnswer.className='answer '+kind;
+  inkAnswer.textContent=hint;
+}
+byId('clear-ink').addEventListener('click',()=>{
+  inkGeneration++;
+  inkInput.value='';
+  inkMessage('等待选择五份原始文稿');
+});
+inkInput.addEventListener('change',async()=>{
+  const token=++inkGeneration;
+  const files=Array.from(inkInput.files);
+  inkInput.value='';
+  inkMessage('正在本机比对文稿…');
+  try{
+    const result=await inspectInkDocuments(files,inkOriginals);
+    if(token===inkGeneration)inkMessage(result.hint,result.ok?'ok':'stop');
+  }catch{
+    if(token===inkGeneration)inkMessage('本机读取失败，请确保五个文件都已下载到本机。','stop');
+  }
+});
+const nav=Array.from(document.querySelectorAll('nav a'));
+function index(){
+  const showing=nav.filter(a=>byId(a.hash.slice(1)).getBoundingClientRect().top<=150);
+  const active=showing[showing.length-1]||nav[0];
+  nav.forEach(link=>{
+    link.classList.toggle('current',link===active);
+    if(link===active)link.setAttribute('aria-current','location');
+    else link.removeAttribute('aria-current');
+  });
+}
+document.addEventListener('scroll',index,{passive:true});
+index();
+</script>
+</body>
+</html>

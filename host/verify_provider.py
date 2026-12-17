@@ -1,5 +1,5 @@
 """Cross-check the original provider with the previously observed simulator samples."""
-import argparse,csv,json,re
+import argparse,ast,csv,json,re
 from pathlib import Path
 from verify_loader import write_csv
 
@@ -14,7 +14,7 @@ def inspect(folder,original=None):
     check(set(versions)==set(source['records']),'incorrect versions')
     pids=set()
     def verify(item,name):
-        check(item['status']==0,'uncompleted request')
+        check(type(item['status']) is int and item['status']==0,'uncompleted request')
         reply=item['check']
         for field in ['preflight','opened','resolved','same','negative']:
             check(type(reply[field]) is bool,'invalid result')
@@ -24,7 +24,8 @@ def inspect(folder,original=None):
         check(type(reply['pid']) is int and reply['pid']>0 and reply['pid'] not in pids,'incorrect process')
         pids.add(reply['pid'])
         if reply['opened']:
-            check(reply['cause']=='none' and (not reply['same'] or reply['resolved']),'inconsistent positive')
+            check(reply['cause']=='none' and not reply['dependency'] and
+                  (not reply['same'] or reply['resolved']),'inconsistent positive')
         else:
             check(not reply['resolved'] and not reply['same'] and reply['cause'] in
                   ('platform','architecture','signature','dependency','symbol','absent','format','other'),'inconsistent rejection')
@@ -42,7 +43,8 @@ def inspect(folder,original=None):
               'broken input identity')
         check(len(raw['slices'])==2 and 'arm64' in raw['slices'][0] and
               any(k in raw['slices'][1] for k in ('arm64','arm64e')),'unexpected architectures')
-        check(isinstance(raw['checkStatus'],int) and 0<=raw['checkStatus']<=255 and raw['strongCount']>=20,
+        check(type(raw['checkStatus']) is int and 0<=raw['checkStatus']<=255 and
+              type(raw['strongCount']) is int and raw['strongCount']>=20,
               'invalid launcher observation')
         check(type(raw['exportsAddress']) is bool and isinstance(raw['required'],list),'invalid import list')
         if v=='27.3':
@@ -56,6 +58,14 @@ def inspect(folder,original=None):
         if paired['opened']:
             check(paired['same']==paired['resolved']==raw['exportsAddress'],'different provider export')
         if original:
+            log=(folder/'provider.log').read_text(encoding='utf8').splitlines()
+            lines=[s for s in log if s.startswith('MAC_PROVIDER '+v+' ')]
+            head=f"MAC_PROVIDER {v} {raw['slices']} {raw['required']} {raw['checkStatus']} "
+            check(len(lines)==1 and len(lines[0])<=4096 and lines[0].startswith(head),'unexpected provider transcript')
+            left,split,right=lines[0][len(head):].partition('} {')
+            check(split and json.dumps(ast.literal_eval(left+'}'),sort_keys=True)==json.dumps(raw['mac'],sort_keys=True) and
+                  json.dumps(ast.literal_eval('{'+right),sort_keys=True)==json.dumps(raw['paired'],sort_keys=True),
+                  'provider transcript mismatch')
             tables=list((original/'Graph').glob('*/closure-'+v+'.json'))
             check(tables,'no previous version')
             for table in tables:

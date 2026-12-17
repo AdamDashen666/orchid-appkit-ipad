@@ -1,11 +1,24 @@
 """Check in-process IPC and child process observations without assuming iPadOS policy."""
-import json,sys,re,hashlib
+import ast,json,sys,re,hashlib
 from pathlib import Path
 from verify_loader import write_csv
 
 def require(ok,why):
     if not ok:raise ValueError(why)
 def pos(value):return type(value) is int and value>0
+
+def matching_metrics(lines,label,expected):
+    records=[s for s in lines.splitlines() if s.startswith(label+' ')]
+    if len(records)!=1 or len(records[0])>4096:return False
+    body=records[0][len(label)+1:]
+    if label=='SIMULATOR_RUNTIME':
+        # The log prints the flat simulator profile, then the nested metrics.
+        _,separator,rest=body.partition('} {')
+        if not separator:return False
+        body='{'+rest
+    try:result=ast.literal_eval(body)
+    except (SyntaxError,ValueError,TypeError,RecursionError):return False
+    return json.dumps(result,sort_keys=True)==json.dumps(expected,sort_keys=True)
 
 def inspect(path):
     info=json.loads((path/'process.json').read_bytes())
@@ -21,9 +34,11 @@ def inspect(path):
         require(image['imports']==['_OBJC_CLASS_$_NSXPCConnection','_OBJC_CLASS_$_NSXPCListener','_posix_spawn','_waitpid'],
                 'unexpected imports')
         a=image['metrics']
-        require(a['context']==context and a['local']==42 and pos(a['pid']) and image['launchPID']==a['pid'],'wrong caller')
+        require(a['context']==context and type(a['local']) is int and a['local']==42 and pos(a['pid']) and
+                pos(image['launchPID']) and image['launchPID']==a['pid'],'wrong caller')
         endpoint=a['endpoint']
-        require(endpoint==dict(value=42,server=a['pid'],error=0,timeout=False) and endpoint['timeout'] is False,
+        require(endpoint==dict(value=42,server=a['pid'],error=0,timeout=False) and endpoint['timeout'] is False and
+                all(type(endpoint[k]) is int for k in ['value','server','error']),
                 'no reply from the anonymous in-process listener')
         absent=a['absent']
         w=a['self']
@@ -35,7 +50,7 @@ def inspect(path):
             require(type(w['spawn']) is int and w['spawn']==0 and pos(w['child']) and w['child']!=a['pid'],'bad process id')
             require(len(w)==3 and sum(k in w for k in ('exit','signal','waitError','timeout'))==1,'unknown result')
             if 'exit' in w:
-                require(w['exit']==42,'incorrect worker answer')
+                require(type(w['exit']) is int and w['exit']==42,'incorrect worker answer')
                 status='returned-42'
             elif 'signal' in w:
                 require(pos(w['signal']),'unknown signal')
@@ -60,6 +75,9 @@ if __name__=='__main__':
         folder=root/('Process-'+name)
         lines=(folder/'process.log').read_text(encoding='utf8')
         result=inspect(folder)
+        raw=json.loads((folder/'process.json').read_bytes())
+        for key,label in [('mac','MAC_RUNTIME'),('sim','SIMULATOR_RUNTIME')]:
+            require(matching_metrics(lines,label,raw[key]['metrics']),'runtime transcript differs')
         require('INSTALL_OWN_CONFIRMED org.localtest.orchidruntimetest 1 '+result[-1]['sha256'] in lines and
                 lines.count('RUNTIME_OBSERVATIONS ')==1,'incorrect installed image')
         rows+=result
