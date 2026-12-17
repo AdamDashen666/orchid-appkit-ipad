@@ -27,7 +27,8 @@ def needed(image):
     require(strong and all(SYMBOL.fullmatch(s) for s in allnames),'bad AppKit import list')
     return dict(all=sorted(allnames),strong=sorted(strong))
 def flags(sdk,extra):
-    triple='arm64-apple-ios17.0'+('-simulator' if sdk=='iphonesimulator' else '')
+    minimum='18.0' if os.getenv('ORCHID_RELEASE_BRIDGE')=='1' else '17.0'
+    triple='arm64-apple-ios'+minimum+('-simulator' if sdk=='iphonesimulator' else '')
     args=['xcrun','--sdk',sdk,'clang','-target',triple]
     if extra:args+=['-F',f'work/{sdk}/Payload/MacProbe.app/Frameworks','-framework','AppKitShim','-Wl,-rpath,@executable_path/Frameworks']
     if os.getenv('ORCHID_MAIN_NAMES')=='1':args+=['-framework','CoreFoundation','-lobjc']
@@ -87,7 +88,8 @@ def interactive(names):
     ident='org.localtest.temporary.linkpanel'
     info=dict(CFBundleIdentifier=ident,CFBundleExecutable='LinkPanel',CFBundleName='LinkPanel',
               CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',UIDeviceFamily=[2],
-              MinimumOSVersion='17.0',CFBundleSupportedPlatforms=['iPhoneSimulator'],UILaunchScreen={})
+              MinimumOSVersion='18.0' if os.getenv('ORCHID_RELEASE_BRIDGE')=='1' else '17.0',
+              CFBundleSupportedPlatforms=['iPhoneSimulator'],UILaunchScreen={})
     info['UIApplicationSceneManifest']=dict(UIApplicationSupportsMultipleScenes=False,
         UISceneConfigurations=dict(UIWindowSceneSessionRoleApplication=[
             dict(UISceneConfigurationName='Default',UISceneDelegateClassName='LinkPanelScene')]))

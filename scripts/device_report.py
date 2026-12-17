@@ -5,8 +5,8 @@ This is a hint for the next test, not device verification.
 from pathlib import Path
 import argparse,json,re,sys
 LIMIT=16*1024*1024
-APPS={'MacProbe','Orchid','Orchard','Pulse','OrchidNative','OrchidCheck','Xcode'}
-LIBS=['OrchidOne','OrchidTwo','AppKitShim','OrcCC','StudioKit','AppKit','ServiceManagement','IDEKit','Swift','WebKit','UIKit']
+APPS={'MacProbe','Orchid','Orchard','Pulse','OrchidNative','OrchidCheck','OrchidBuild','OrchidForge','Xcode'}
+LIBS=['OrchidOne','OrchidTwo','AppKitShim','OrcCC','OrchidPlan','StudioKit','AppKit','ServiceManagement','IDEKit','Swift','WebKit','UIKit']
 HINTS={
  'extension_prefix':'检查主应用与扩展的标识符。此类拒绝发生在启动前。Orchid 原包没有应用扩展。',
  'platform':'核对 Mach-O 的目标平台。实机需使用 iPhoneOS 设备包，模拟器构件不能用于真机。',
@@ -57,7 +57,8 @@ def triage(text):
         low=evidence.casefold()
         category='other'
         if 'identifier prefix' in low or 'mismatched bundle ids' in low:category='extension_prefix'
-        elif 'platform and cpu architecture' in low or 'incompatible platform' in low or 'wrong architecture' in low:category='platform'
+        elif any(s in low for s in ['platform and cpu architecture','incompatible platform','wrong architecture',
+                'missing compatible arch','incompatible architecture','no matching architecture']):category='platform'
         elif space=='CODESIGNING' or any(s in low for s in ['code signature invalid','invalid code signature','provisioning profile','0xe8008015','0xe8008018','0xe8008016','code signing blocked']):category='signing'
         elif 'symbol not found' in low or 'missing symbol' in low:category='symbol'
         elif 'library not loaded' in low or 'library missing' in low:category='library'
@@ -66,7 +67,7 @@ def triage(text):
         elif error=='EXC_RESOURCE':category='resource'
         elif error or space:category='crash'
     libraries=[]
-    if category in ['symbol','library']:
+    if category in ['symbol','library','platform','signing']:
         libraries=[name for name in LIBS if re.search(r'(?<![A-Za-z0-9_])'+name+r'(?:\.framework|(?=[^a-zA-Z0-9_]|$))',evidence)]
     return dict(process=process or 'unknown',kind=category,exception=error,namespace=space,mentionedFrameworks=libraries,
                 nextCheck=HINTS[category],physicalSuccessInferred=False)

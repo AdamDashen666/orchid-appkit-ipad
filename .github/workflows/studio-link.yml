@@ -1,0 +1,56 @@
+name: Link the stock launcher names and startup graph with the packaged editor adapter
+on:
+  workflow_dispatch:
+    inputs:
+      editor_run:
+        description: Reviewed editor run with simulator-only and Editor-evidence
+        type: string
+        required: true
+      ipa_sha256:
+        description: SHA-256 of Orchid-resign.ipa inside Editor-evidence
+        type: string
+        required: true
+      tar_sha256:
+        description: SHA-256 of simulator-only.tar
+        type: string
+        required: true
+permissions:
+  actions: read
+  contents: read
+jobs:
+  study:
+    runs-on: xcode-27
+    timeout-minutes: 46
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: simulator-only
+          path: work
+          run-id: ${{ inputs.editor_run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: Editor-evidence
+          path: work/device
+          run-id: ${{ inputs.editor_run }}
+          github-token: ${{ github.token }}
+      - name: Compare device and simulator linker results with actual simulator providers
+        shell: bash
+        env:
+          EDITOR_RUN: ${{ inputs.editor_run }}
+          IPA_DIGEST: ${{ inputs.ipa_sha256 }}
+          TAR_DIGEST: ${{ inputs.tar_sha256 }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 -u host/studio_link.py 2>&1 | tee out/studio-link.log
+          python3 host/verify_studio_link.py out --editor work/device
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: Studio-bindings
+          path: out/
+          retention-days: 7

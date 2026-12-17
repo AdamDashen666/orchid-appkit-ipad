@@ -23,6 +23,9 @@ cases=[
     ('other',{'termination':[],'processes':{}}),
     ('other',{'exception':{'type':[]},'termination':{'namespace':{}},'procName':42}),
     ('other','App opened'),
+    ('platform','Library not loaded, no matching architecture'),
+    ('platform','missing compatible arch'),
+    ('platform','Library not loaded, incompatible architecture'),
 ]
 def check(test,why):
     if not test:raise ValueError(why)
@@ -34,6 +37,14 @@ def test():
         if kind=='memory':check(result['process']=='Orchid','process')
         if kind=='library':check(result['mentionedFrameworks']==['OrcCC'],'wrong library')
     print('DEVICE_REPORT_CONTROLS_PASS',len(cases),'synthetic cases')
+    for name,kind,why in [('OrchidForge','signing','code signature invalid'),
+                          ('OrchidBuild','platform','incompatible architecture'),
+                          ('Orchid','library','Library not loaded')]:
+        body={'procName':name,'termination':{'namespace':'DYLD','reasons':[why+' '+PRIVATE+'/OrchidPlan.framework/OrchidPlan']}}
+        result=triage(json.dumps(body))
+        check(result['process']==name and result['kind']==kind and result['mentionedFrameworks']==['OrchidPlan'] and
+              PRIVATE not in json.dumps(result) and not result['physicalSuccessInferred'],'service diagnostic')
+    print('STUDIO_REPORT_CONTROLS_PASS 3 synthetic cases')
 if __name__=='__main__':
     test()
     if len(sys.argv)>1:
