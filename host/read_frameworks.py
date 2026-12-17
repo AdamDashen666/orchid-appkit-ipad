@@ -40,7 +40,16 @@ def main():
             row=dict(version=version,name=p.name,sha=sha(p) if p.is_file() else None)
             data['observations'].append(row)
             save()
-            res=run('xcrun','simctl','spawn',device,probe,p,timeout=165)
+            # A newly booted runtime can stall before even entering main on
+            # the first launch. Retry our own known positive control only.
+            # Each system image gets exactly one request, even on timeout.
+            control=version=='control' and p.name==CONTROLS[0]
+            for limit in ((280,240) if control else (165,)):
+                res=run('xcrun','simctl','spawn',device,probe,p,timeout=limit)
+                row.setdefault('attempts',[]).append(res.returncode)
+                save()
+                if res.returncode!=124:break
+                print('FRAMEWORK_TIMEOUT',version,p.name,limit,flush=True)
             row['status']=res.returncode
             row['final']=sha(p) if p.is_file() else None
             for s in res.stdout.splitlines():

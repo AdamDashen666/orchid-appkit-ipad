@@ -76,6 +76,9 @@ tail -36 out/ui.log
 xcrun simctl spawn "$id" log show --style compact --last 10m --predicate 'process == "MacProbe" AND (eventMessage BEGINSWITH "ORCHID_" OR eventMessage BEGINSWITH "FILES_")' > out/files-events.log || true
 cat out/files-events.log
 if [[ "$status" != 0 ]]; then
+    # File Provider may render a content error even though it published
+    # both local containers. Retain status codes, omitting paths and PII.
+    xcrun simctl spawn "$id" log show --style compact --last 8m --predicate '(process == "fileproviderd" OR process == "com.apple.DocumentManagerUICore.Service" OR process == "FileProvider") AND (eventMessage CONTAINS[c] "error" OR eventMessage CONTAINS[c] "failed")' | python3 -c 'import sys,re,collections; print(collections.Counter(re.findall(r"[A-Za-z0-9_.]+(?:Domain|Error) (?:Code=)?-?[0-9]+",sys.stdin.read())).most_common(25))' > out/provider-errors.txt || true
     # Only status markers for this disposable simulation, no file contents.
     xcrun simctl spawn "$id" log show --style compact --last 10m --predicate 'process == "MacProbe" AND (eventMessage CONTAINS "Picker" OR eventMessage CONTAINS "Presentation")' | tail -25 > out/ui-events.log || true
 fi
@@ -89,7 +92,7 @@ d=Path('work/attachments')
 if (d/'manifest.json').is_file():
     for case in json.loads((d/'manifest.json').read_bytes()):
         for item in case.get('attachments',[]):
-            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples','context','branch-source','branch-examples','row-source','row-examples','list','modes']:
+            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples','context','branch-source','branch-examples','row-source','row-examples','list','modes','unavailable','retried']:
                 name='Files-'+key
                 if name in item.get('suggestedHumanReadableName',''):
                     shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')

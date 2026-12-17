@@ -34,8 +34,14 @@ def validate(data,preflight=None,log=None):
         require(re.fullmatch('[a-f0-9]{64}',b['sha']) and b['sha']==b['after'],'launcher changed')
         if preflight:require(stored[v,'Xcode'][0]==b['sha'],'launcher sample differs')
     summary=[]
+    pids=set()
     for index,item in enumerate(rows):
+        require(item.get('status')==0 and 'before' in item and 'after' in item,
+                'incomplete request '+item['version']+' '+item['name']+' status='+str(item.get('status')))
+        require(item.get('attempts',[0]) in ([[0],[124,0]] if index==0 else [[0]]),'unexpected retries')
         before,after=item['before'],item['after']
+        require(before['pid'] not in pids,'non-independent loader requests')
+        pids.add(before['pid'])
         v,name=item['version'],item['name']
         require(before['stage']=='before' and after['stage']=='after' and before['pid']==after['pid']>0,'isolated call did not finish')
         require(before['name']==after['name']==name and before['simulator']==1 and
@@ -47,7 +53,10 @@ def validate(data,preflight=None,log=None):
             (item['sha'] is None if index==2 else bool(re.fullmatch('[a-f0-9]{64}',item['sha']))),'changed input')
         require(after['opened']==after['mapped'] and (not after['opened'])==bool(after['error']),'handle/image disagreement')
         require(after['value']==(42 if index==0 else 0),'control execution')
-        if index<3:require(after['opened']==(index==0) and not after['principal'],'bad controls')
+        if index<3:
+            require(after['opened']==(index==0) and not after['principal'],'bad controls')
+            require(category(after['error'])==['none','platform','absent'][index],'unexpected control rejection')
+            if index!=1:require(before['preflight']==(index==0),'uncalibrated preflight')
         if index>=3 and preflight:
             require(stored[v,name]==(item['sha'],before['preflight']),'preflight sample mismatch')
         if not after['opened']:require(not after['principal'],'unexpected principal after failed call')
@@ -70,4 +79,6 @@ def export(folder,preflight,output):
         writer=csv.DictWriter(f,list(entries[0]))
         writer.writeheader()
         writer.writerows(entries)
-if __name__=='__main__':check(Path(sys.argv[1]),Path(sys.argv[2]))
+if __name__=='__main__':
+    if len(sys.argv)==4:export(*(Path(a) for a in sys.argv[1:]))
+    else:check(Path(sys.argv[1]),Path(sys.argv[2]))

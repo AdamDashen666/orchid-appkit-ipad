@@ -122,7 +122,19 @@ final class FilesUI: XCTestCase {
             tried[key,default:0] += 1
             return true
         }
-        for _ in 0..<14 {
+        var retries=0
+        for _ in 0..<19 {
+            let retry=app.buttons["Try Again"].firstMatch
+            if retry.exists && retry.isHittable && app.staticTexts["Content Unavailable"].firstMatch.exists {
+                guard retries<2 else {break}
+                retries += 1
+                capture("Files-unavailable")
+                print("FILES_UNAVAILABLE",retries)
+                retry.tap()
+                sleep(3)
+                capture("Files-retried")
+                continue
+            }
             if findInBrowser("Distance").exists || findInBrowser("Field Notes").exists {return}
             let examples=findInBrowser("Examples")
             let folder=findInBrowser("Studio Source")
