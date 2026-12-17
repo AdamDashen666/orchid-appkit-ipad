@@ -89,6 +89,10 @@ def exercise(app,out,work):
         path,info=query_container(device,'org.localtest.orchidforge','data')
         docs=Path(path.stdout.strip()).resolve()/'Documents'
         require(info['status']==0 and device.lower() in str(docs).lower() and docs.is_dir(),'unexpected documents directory')
+        audit=docs.parent/'Library/Caches/Forge-Audit.json'
+        require(audit.is_file() and audit.resolve()==audit and 400<audit.stat().st_size<=65536,'missing simulator audit')
+        shutil.copyfile(audit,out/audit.name)
+        print('FORGE_AUDIT',digest(audit),flush=True)
         expected={f'Orchard-0{i}.{kind}' for i in [1,2] for kind in ['ipa','sim.zip']}
         require({f.name for f in docs.glob('Orchard-*')}==expected,'unexpected output after error recovery')
         for file in sorted(expected):

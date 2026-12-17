@@ -10,10 +10,41 @@ from compare_signing import snapshot
 from check_export import check_export
 import engine_inspect
 
-def events(text):
-    tags=[s.split('ORCHID_FORGE ',1)[1] for s in text.splitlines() if 'ORCHID_FORGE ' in s]
-    pids=set(re.findall(r'OrchidForge\[(\d+):',text))
-    require(len(pids)==1,'different app processes')
+def tags_from_log(text):
+    return [s.split('ORCHID_FORGE ',1)[1] for s in text.splitlines() if 'ORCHID_FORGE ' in s]
+
+def recorded(folder):
+    raw=(folder/'events.log').read_text(encoding='utf8')
+    tags=tags_from_log(raw)
+    pids=set(re.findall(r'OrchidForge\[(\d+):',raw))
+    audit=folder/'Forge-Audit.json'
+    log=(folder/'study.log').read_text(encoding='utf8').splitlines()
+    proof=[s for s in log if s.startswith('FORGE_AUDIT ')]
+    if not audit.exists():
+        require(not proof and len(pids)==1,'missing simulator records or different app processes')
+        return tags
+    def unique(pairs):
+        require(len(pairs)==len(dict(pairs)),'duplicate record field')
+        return dict(pairs)
+    require(400<audit.stat().st_size<=65536 and proof==['FORGE_AUDIT '+digest(audit.read_bytes())],'audit changed')
+    d=json.loads(audit.read_bytes(),object_pairs_hook=unique)
+    require(set(d)=={'schema','pid','target','transactions'} and type(d['schema'])==int and d['schema']==1 and d['target']=='sim'
+            and type(d['pid'])==int and d['pid']>0 and pids<={str(d['pid'])},'invalid audit metadata')
+    groups=d['transactions']
+    require(isinstance(groups,list) and len(groups)==3,'missing transactions')
+    for i,rows in enumerate(groups,1):
+        require(isinstance(rows,list) and len(rows)>2 and rows[0]=='BEGIN '+str(i)
+                and rows[-1]=='END '+str(i)+' '+str(int(i!=2)),'transaction boundaries')
+        require(all(isinstance(v,str) and 1<=len(v)<230 and '\n' not in v and '\r' not in v for v in rows),'bad audit row')
+    full=sum(groups,[])
+    # Unified logging can drop an arbitrary prefix or all entries. Compare
+    # every row that survived, without interpolating any missing system data.
+    it=iter(full)
+    require(all(any(t==v for v in it) for t in tags),'simulator audit and system events disagree')
+    print('FORGE_SIM_RECORDS','app',len(full),'system',len(tags))
+    return full
+
+def events(tags):
     require([s for s in tags if s.startswith(('BEGIN ','END '))]==
         ['BEGIN 1','END 1 1','BEGIN 2','END 2 0','BEGIN 3','END 3 1'],'wrong transaction order')
     actual=[]
@@ -74,6 +105,10 @@ def inspect(folder,editor=None,emulate=False):
         require(re.findall(r'^\s*platform (\w+)',link,re.M)==[plat] and re.findall(r'^\s*minos (\S+)',link,re.M)==['18.0'] and
             'UIKit.framework/UIKit' in link and 'AppKit.framework/' not in link,'wrong platform')
         record=load(k+'-bundle.json')
+        if (folder/'Forge-Audit.json').is_file():
+            sdk,=re.findall(r'^\s*sdk (\S+)',link,re.M)
+            require(log.count('SWB_PRODUCT_SDK '+name+' '+plat+' '+sdk)==1 and
+                    int(sdk.split('.')[0])>=26,'unverified SDK')
         require(record['tag']==k and record['arch']=='arm64' and len(record['specs'])==132 and
                 log.count('SWB_APP_PACKED '+k+' arm64 132 '+record['binary'])==1,'missing client metadata')
         if '-Wincompatible-sysroot' in build:print('FORGE_RECORDED_WARNING',k,'-Wincompatible-sysroot')
@@ -81,10 +116,12 @@ def inspect(folder,editor=None,emulate=False):
     require('INSTALL_OWN_CONFIRMED org.localtest.orchidforge 2 '+load('sim-bundle.json')['binary'] in log,'wrong installed client')
     children=[s.split()[-1] for s in log if s.startswith('INSTALL_OWN_CONFIRMED org.localtest.orchidchild 1 ')]
     require(len(children)==len(set(children))==2,'child not replaced')
-    actual=events(read('events.log'))
+    actual=events(recorded(folder))
     ipa=folder/'OrchidForge-resign.ipa'
     require(ipa.stat().st_size==record['size'] and digest(ipa.read_bytes())==record['ipa'],'changed archive')
     app,cc=snapshot(ipa)
+    if app['info']['CFBundleVersion']!='1':
+        require((folder/'Forge-Audit.json').is_file(),'new client must supply simulator records')
     require(not app['ent'] and not cc['ent'] and app['info']['CFBundleIdentifier']=='org.localtest.orchidforge' and
         app['info']['MinimumOSVersion']=='18.0' and cc['info']['CFBundleExecutable']=='OrcCC','wrong client')
     require({k:v for k,v in app['resources'].items() if k.endswith('.xcspec')}==record['specs'],'changed spec bundle')
@@ -130,15 +167,13 @@ def inspect(folder,editor=None,emulate=False):
     print('FORGE_VERIFIED',chosen,'arithmetic',arithmetic,'2 exports, 1 Swift error, simulator interaction only')
 
 def test_bad(folder):
-    raw=(folder/'events.log').read_text(encoding='utf8')
-    events(raw)
-    rows=raw.splitlines()
+    rows=recorded(folder)
+    events(rows)
     count=0
     for i,row in enumerate(rows):
-        if 'ORCHID_FORGE ' not in row:continue
         for n in (0,2):
             bad=rows[:i]+[row]*n+rows[i+1:]
-            try:events('\n'.join(bad))
+            try:events(bad)
             except ValueError:count+=1
             else:raise ValueError('accepted damaged record '+str(i))
     print('FORGE_NEGATIVES_PASS',count)

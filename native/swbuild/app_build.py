@@ -68,7 +68,7 @@ def package(binary,tag,out,work,license_text,forge=False):
         add_engine(app,tag,out)
     scenes={'UIWindowSceneSessionRoleApplication':[dict(UISceneConfigurationName='Orchid',UISceneDelegateClassName=exe+'Scene')]}
     info=dict(CFBundleIdentifier=bid,CFBundleName=exe,CFBundleDisplayName='Orchid Forge' if forge else 'Orchid Build',
-        CFBundleExecutable=exe,CFBundleVersion='1',CFBundleShortVersionString='0.1.0',MinimumOSVersion='18.0',
+        CFBundleExecutable=exe,CFBundleVersion='2' if forge else '1',CFBundleShortVersionString='0.1.1' if forge else '0.1.0',MinimumOSVersion='18.0',
         CFBundleSupportedPlatforms=['iPhoneOS' if device else 'iPhoneSimulator'],
         LSRequiresIPhoneOS=True,UIDeviceFamily=[2],CFBundlePackageType='APPL',UIFileSharingEnabled=True,
         LSSupportsOpeningDocumentsInPlace=True,UILaunchScreen={},

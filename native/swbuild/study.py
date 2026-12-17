@@ -60,14 +60,21 @@ def prepare():
     shutil.copyfile(lock,out/'Package.resolved')
     print('PROJECT_RESOLVED',len(json.loads(lock.read_bytes())['pins']))
 
-def build(tag,product):
+def build_flags(tag):
     sdk,target={'sim':('iphonesimulator','arm64-apple-ios18.0-simulator'),'device':('iphoneos','arm64-apple-ios18.0'),
                 'mac':('macosx','arm64-apple-macos15.0')}[tag]
-    flags=['xcrun','swift','build','--disable-automatic-resolution','-j','3','--triple',target,'--sdk',cli('xcrun','--sdk',sdk,'--show-sdk-path'),
+    path=cli('xcrun','--sdk',sdk,'--show-sdk-path',timeout=160)
+    tool=cli('xcrun','--find','swift',timeout=160)
+    flags=[tool,'build','--disable-automatic-resolution','-j','3','--triple',target,'--sdk',path,
            '-Xswiftc','-gnone','-Xcc','-g0','-Xcxx','-g0']
     if tag!='mac':
-        sdkroot=cli('xcrun','--sdk',sdk,'--show-sdk-path')
-        flags.extend(['-Xlinker','-syslibroot','-Xlinker',sdkroot])
+        # Keep the host manifest separate from the two cross-compilation jobs.
+        os.environ.pop('SDKROOT',None)
+        flags.extend(['--build-system','native','-Xlinker','-syslibroot','-Xlinker',path])
+    return flags
+
+def build(tag,product):
+    flags=build_flags(tag)
     if os.getenv('ORCHID_SWB_SCOPE','').startswith('client-'):
         flags.extend(['-Xswiftc','-DORCHID_CLIENT'])
     if product=='OrchidForge':
@@ -86,6 +93,12 @@ def build(tag,product):
     cli('codesign','--verify','--strict',binary)
     info=cli('xcrun','vtool','-show-build',binary)+'\n'+cli('xcrun','otool','-L',binary)
     (out/(step+'.txt')).write_text(info.replace(str(work),'<work>')+'\n')
+    if tag!='mac' and product in ('OrchidForge','OrchidBuild'):
+        from compare_sdk import product_info
+        sdk='iphoneos' if tag=='device' else 'iphonesimulator'
+        version=cli('xcrun','--sdk',sdk,'--show-sdk-version',timeout=150)
+        meta=product_info(binary.read_bytes(),'IOS' if tag=='device' else 'IOSSIMULATOR',version)
+        print('SWB_PRODUCT_SDK',step,meta['platform'],meta['sdkVersion'],flush=True)
     print('SWBUILD_PRODUCT',step,binary.stat().st_size,hashlib.sha256(binary.read_bytes()).hexdigest())
     return binary
 

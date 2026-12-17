@@ -4,6 +4,7 @@ final class ForgeUI:XCTestCase {
     let app=XCUIApplication(bundleIdentifier:"org.localtest.orchidforge")
     func testCompiler() {
         continueAfterFailure=false
+        app.launchArguments=["--orchid-audit"]
         app.launch()
         let status=app.staticTexts["status"].firstMatch
         let make=app.buttons["build"].firstMatch

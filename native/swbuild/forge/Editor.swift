@@ -34,6 +34,11 @@ private final class Logbook:@unchecked Sendable {
         defer {mutex.unlock()}
         return lines
     }
+    static func isEvent(_ line:String)->Bool {
+        return ["FORGE_MEMBERS ","FORGE_INPUT ","FORGE_TOOL ","FORGE_PHASE ","FORGE_FILE ",
+                "FORGE_SAVED ","SWB_OP ","SWB_CLOSURE ","SWB_REGISTRY ","SWB_PLAN_PASS ",
+                "SWB_SESSION_CLOSED "].contains(where:line.hasPrefix)
+    }
 }
 @MainActor
 final class Studio:UIViewController {
@@ -43,6 +48,20 @@ final class Studio:UIViewController {
     private var actions=[UIButton]()
     private var busy=false
     private var attempt=0
+    #if targetEnvironment(simulator)
+    private var transactions=[[String]]()
+    private func record(_ rows:[String],_ number:Int,_ done:Bool) throws {
+        guard ProcessInfo.processInfo.arguments.contains("--orchid-audit") else {return}
+        let events=["BEGIN \(number)"] + rows.filter(Logbook.isEvent) + ["END \(number) \(done ? 1:0)"]
+        transactions.append(events)
+        let data=try JSONSerialization.data(withJSONObject:[
+            "schema":1,"pid":Int(ProcessInfo.processInfo.processIdentifier),
+            "target":"sim","transactions":transactions
+        ],options:[.sortedKeys])
+        let base=try FileManager.default.url(for:.cachesDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+        try data.write(to:base.appendingPathComponent("Forge-Audit.json"),options:.atomic)
+    }
+    #endif
     private var original:String { (try? String(contentsOf:assets.appendingPathComponent("Examples/Score.swift"),encoding:.utf8)) ?? "" }
     private var updated:String { (try? String(contentsOf:assets.appendingPathComponent("Updated.swift"),encoding:.utf8)) ?? "" }
     override func viewDidLoad() {
@@ -153,9 +172,7 @@ final class Studio:UIViewController {
             do {
                 try await Workbench.run(source:source) { line in
                     journal.append(line)
-                    if line.hasPrefix("FORGE_") && !line.hasPrefix("FORGE_DETAIL") ||
-                       line.hasPrefix("SWB_OP ") || line.hasPrefix("SWB_CLOSURE ") || line.hasPrefix("SWB_REGISTRY ") ||
-                       line.hasPrefix("SWB_PLAN_PASS ") || line.hasPrefix("SWB_SESSION_CLOSED ") {
+                    if Logbook.isEvent(line) {
                         NSLog("ORCHID_FORGE %@",line)
                     }
                 }
@@ -167,6 +184,10 @@ final class Studio:UIViewController {
             let files=rows.filter{$0.hasPrefix("FORGE_SAVED ") && $0.contains(".ipa ")}
             let name=files.first?.split(separator:" ").dropFirst().first.map(String.init)
             let done=success && name != nil
+            #if targetEnvironment(simulator)
+            do {try record(rows,number,done)}
+            catch {status.text="记录构建步骤失败";busy=false;return}
+            #endif
             console.text=rows.filter{$0.hasPrefix("FORGE_TOOL") || $0.hasPrefix("FORGE_DETAIL") ||
                 $0.hasPrefix("SWB_OP") || $0.hasPrefix("SWB_BUILD_DIAGNOSTIC error") ||
                 $0.hasPrefix("FORGE_PHASE") || $0.hasPrefix("停止") || $0.hasPrefix("FORGE_REJECT")}.joined(separator:"\n")
