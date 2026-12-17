@@ -31,6 +31,41 @@ final class FilesUI: XCTestCase {
     func findInBrowser(_ prefix:String) -> XCUIElement {
         return app.descendants(matching:.any).matching(NSPredicate(format:"label BEGINSWITH[c] %@",prefix)).firstMatch
     }
+    func saveCopies(_ owner:XCUIApplication) {
+        let transfer=owner.buttons["copy-to-files"].firstMatch
+        XCTAssertTrue(transfer.waitForExistence(timeout:12))
+        transfer.tap()
+        let cancel=owner.buttons["Cancel"].firstMatch
+        guard cancel.waitForExistence(timeout:80) else {
+            capture("Files-export-failed")
+            XCTFail(owner.debugDescription)
+            return
+        }
+        sleep(2)
+        capture("Files-export-start")
+        let location=owner.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "On My iPad")).firstMatch
+        if location.waitForExistence(timeout:12) && location.isHittable { location.tap() }
+        sleep(2)
+        capture("Files-export-local")
+        let save=owner.buttons.matching(NSPredicate(format:"label IN %@",["Save","Copy","Export"] as NSArray)).firstMatch
+        guard location.exists && save.waitForExistence(timeout:18) && save.isHittable && save.isEnabled else {
+            print("FILES_SAVE_TREE",owner.debugDescription)
+            XCTFail("No local export destination")
+            return
+        }
+        print("FILES_EXPORT_PANEL",save.label)
+        save.tap()
+        let state=owner.staticTexts["seed"].firstMatch
+        let wait=XCTNSPredicateExpectation(predicate:NSPredicate(format:"label == %@", "Saved 2"),object:state)
+        if XCTWaiter.wait(for:[wait],timeout:40) != .completed {
+            capture("Files-export-failed")
+            print("FILES_SAVE_TREE",owner.debugDescription)
+            XCTFail("Missing confirmation for both items")
+            return
+        }
+        print("FILES_EXPORT_COPIES",state.label)
+        capture("Files-export-done")
+    }
     // The centre of a tall Files grid cell overlaps the name and metadata.
     // Target the icon in that cell. A list row uses the ordinary accessible tap.
     func selectItem(_ item:XCUIElement) {
@@ -160,10 +195,12 @@ final class FilesUI: XCTestCase {
     func testFiles() {
         continueAfterFailure=false
         let source=XCUIApplication(bundleIdentifier:"org.localtest.macprobe.origin")
-        source.launchArguments=["--orchid-file-fixture"]
         source.launch()
-        XCTAssertTrue(source.staticTexts["import-state"].firstMatch.waitForExistence(timeout:25))
+        let seed=source.staticTexts["seed"].firstMatch
+        XCTAssertTrue(seed.waitForExistence(timeout:25))
+        XCTAssertTrue(seed.label.contains("Distance.swift"))
         capture("Files-source")
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {saveCopies(source)}
         source.terminate()
         print("FILES_CROSS_APP_FIXTURE")
         app.launchArguments=[]

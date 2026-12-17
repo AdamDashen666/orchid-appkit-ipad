@@ -19,6 +19,9 @@ def inspect(folder):
     require('iPad Pro' in info['device'] and '(M4)' in info['device'],'wrong model')
     require('FILES_MAC_CONFIGURATION_PASS' in read('configuration.log'),'desktop configuration')
     ui=read('ui.log')
+    if int(info['platform'].split('.')[0])>=27:
+        match(['FILES_EXPORT_PANEL','FILES_EXPORT_COPIES Saved 2','FILES_CROSS_APP_FIXTURE'],ui)
+        require((folder/'Files-export-done.png').stat().st_size>10000,'no export panel evidence')
     match(['FILES_CROSS_APP_FIXTURE','FILES_STATE Ready','FILES_STATE Cancelled','FILES_STATE Cancelled',
            'FILES_CANCEL_PASS','FILES_SELECT Distance','FILES_STATE Copied','FILES_STATE Cancelled',
            'FILES_COPY_AND_CANCEL_PASS','FILES_SELECT Field Notes','FILES_STATE Copied','FILES_FOLDER_COPY_PASS',

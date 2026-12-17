@@ -39,6 +39,8 @@ def inspect(folder,editor=None,emulate=False):
         require(hashes==(editor/'simulator-sha256.txt').read_text(encoding='utf8'),'different editor')
     log=read('handoff.log')
     ui=read('HandoffUI.log')
+    if int(selected['platform'].split('.')[0])>=27:
+        ordered(ui,['FILES_EXPORT_PANEL','FILES_EXPORT_COPIES Saved 2','FILES_SELECT DailyMeasure'])
     child=read('RebuiltChildUI.log')
     events=read('events.log')
     require(re.search(r'^HANDOFF_SAME_EDITOR (?:2[0-9]|[3-9][0-9]) [a-f0-9]{64}$',log,re.M),'unknown input archive')

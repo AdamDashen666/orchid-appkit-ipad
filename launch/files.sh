@@ -55,17 +55,34 @@ PY
 id=$(cat work/device.txt)
 trap 'xcrun simctl shutdown "$id" || true; xcrun simctl delete "$id" || true' EXIT
 xcrun simctl bootstatus "$id" -b
-xcrun simctl install "$id" work/iphonesimulator/Payload/MacProbe.app
-# A second app owns the source files. No data container is edited from the Mac.
+# The independent UIKit source app owns both documents. It can also
+# present the regular system export panel on newer runtimes.
 provider=work/fixture/StudioSource.app
-mkdir -p work/fixture
-cp -R work/iphonesimulator/Payload/MacProbe.app "$provider"
-plutil -replace CFBundleIdentifier -string org.localtest.macprobe.origin "$provider/Info.plist"
-plutil -replace CFBundleDisplayName -string "Studio Source" "$provider/Info.plist"
-plutil -replace CFBundleName -string "Studio Source" "$provider/Info.plist"
+mkdir -p "$provider/Examples/Field Notes"
+printf 'print(6 * 7)\n' > "$provider/Examples/Distance.swift"
+printf 'print(6 * 7)\n' > "$provider/Examples/Field Notes/main.swift"
+python3 - "$provider" <<'PY'
+import sys,plistlib
+from pathlib import Path
+scenes={'UIWindowSceneSessionRoleApplication':[dict(UISceneConfigurationName='Main',UISceneDelegateClassName='OriginScene')]}
+meta=dict(CFBundleDisplayName='Studio Source',CFBundleName='Studio Source',CFBundleExecutable='StudioSource',
+          CFBundleIdentifier='org.localtest.macprobe.origin',CFBundlePackageType='APPL',CFBundleVersion='1',CFBundleShortVersionString='1.0',
+          MinimumOSVersion='17.0',CFBundleSupportedPlatforms=['iPhoneSimulator'],UIDeviceFamily=[2],LSRequiresIPhoneOS=True,
+          UIFileSharingEnabled=True,LSSupportsOpeningDocumentsInPlace=True,UILaunchScreen={},
+          UIApplicationSceneManifest=dict(UIApplicationSupportsMultipleScenes=False,UISceneConfigurations=scenes))
+(Path(sys.argv[1])/'Info.plist').write_bytes(plistlib.dumps(meta))
+PY
+xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -O2 -fobjc-arc \
+    -framework UIKit -framework Foundation editor/handoff/Source.m -o "$provider/StudioSource"
 codesign -fs - "$provider"
 codesign --verify --deep --strict "$provider"
-xcrun simctl install "$id" "$provider"
+python3 - "$id" "$provider" <<'PY'
+import sys
+sys.path.insert(0,'host')
+from install_test import install_own
+for folder in (sys.argv[2],'work/iphonesimulator/Payload/MacProbe.app'):
+    install_own(sys.argv[1],folder)
+PY
 sed 's|../editor/EditorUI.swift|../launch/FilesUI.swift|' editor/project.rb > work/Files.rb
 ruby work/Files.rb
 status=0
@@ -92,7 +109,7 @@ d=Path('work/attachments')
 if (d/'manifest.json').is_file():
     for case in json.loads((d/'manifest.json').read_bytes()):
         for item in case.get('attachments',[]):
-            for key in ['file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples','context','branch-source','branch-examples','row-source','row-examples','list','modes','unavailable','retried']:
+            for key in ['export-start','export-local','export-done','export-failed','file','folder-open','folder','select','preserve','result','failure','pending','project','source','local','copied','open','unchanged-source','unchanged-examples','context','branch-source','branch-examples','row-source','row-examples','list','modes','unavailable','retried']:
                 name='Files-'+key
                 if name in item.get('suggestedHumanReadableName',''):
                     shutil.copyfile(d/item['exportedFileName'],'out/'+name+'.png')
@@ -115,5 +132,10 @@ test "$status" == 0
 grep -q FILES_CROSS_APP_FIXTURE out/ui.log
 grep -q FILES_COPY_AND_CANCEL_PASS out/ui.log
 grep -q FILES_FOLDER_COPY_PASS out/ui.log
+python3 - <<'PY'
+import json
+if int(json.load(open('out/selected.json'))['platform'].split('.')[0]) >= 27:
+    assert 'FILES_EXPORT_COPIES Saved 2' in open('out/ui.log').read()
+PY
 python3 -c "import json; assert {'Import-01/Distance.swift','Import-02/main.swift'} <= set(json.load(open('out/observed.json')))"
 echo STUDIO_FILES_PASS

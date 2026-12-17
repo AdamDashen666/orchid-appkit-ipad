@@ -6,6 +6,7 @@
         XCTAssertTrue(seed.waitForExistence(timeout:35),owner.debugDescription)
         XCTAssertTrue(seed.label.contains("Orchard.xcodeproj"),seed.label)
         capture("Owner")
+        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 {saveCopies(owner)}
         owner.terminate()
         app.launch()
         let editor=app.textViews["source"].firstMatch
