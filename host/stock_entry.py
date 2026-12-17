@@ -3,13 +3,24 @@ This is separate from App installation. A Mac process is not an iPad launch.
 No custom loader, injected code, entitlements, system changes, or Apple binary output.
 """
 from pathlib import Path
-import subprocess,os,re,time,json,plistlib
+import subprocess,os,re,time,json,plistlib,shutil
 from install import cli,run,create,require,digest
 from sdk_types import newest,app_version
 
 OUT=Path('out')
 WORK=Path('work')
 LOGS=Path.home()/'Library/Logs/DiagnosticReports'
+AREAS={'HIServices','HIToolbox','CoreServices','AE','ApplicationServices','CarbonCore','OSServices',
+       'CoreGraphics','AppKit','SkyLight','XPC','CoreFoundation','Foundation','libsystem_notify.dylib',
+       'libsystem_trace.dylib','libsystem_c.dylib','libxpc.dylib','libdispatch.dylib','libobjc.A.dylib',
+       'libsystem_secinit.dylib','LaunchServices','CoreServicesInternal','CoreServicesUIAgent','CoreDisplay',
+       'CoreText','Accessibility','AXCoreUtilities','RunningBoardServices','SystemConfiguration',
+       'TextInputSources','MenuBarExtra','TextInputCore','TCC','UniformTypeIdentifiers','CoreUI',
+       'libsystem_platform.dylib','libsystem_kernel.dylib','libsystem_pthread.dylib','libsystem_darwin.dylib'}
+TAGS=('NSMenu','NSApplication','sharedApplication','assert','abort','precondition','checkin','register',
+      'launchservices','connection','endpoint','connectionid','display','server','xpc','activity','appleevent',
+      'menu','bootstrap','process','initialize','workspace','applicationmain','notification','copycurrent',
+      'textinput','carbon','dispatch_once','bundle','eventqueue','machport','synchronous','cgs','cgwindow')
 
 def safe(s):
     s=s.replace(str(Path.cwd()),'<lab>').replace(str(Path.home()),'<home>')
@@ -34,7 +45,7 @@ def frame_summary(d):
         if not isinstance(n,int) or n<0 or n>=len(libs):return 'unknown'
         image=libs[n]
         name=image.get('name')
-        if name not in names:return 'other'
+        if name not in names|AREAS|{'OrchidWindowControl','OrchidPolicy'}:return 'other'
         if '.simruntime/' in (image.get('path') or ''):return 'sim/'+name
         if (image.get('path') or '').startswith('/System/Library/'):return 'mac/'+name
         return name
@@ -43,13 +54,21 @@ def frame_summary(d):
     if not isinstance(i,int) or not 0<=i<len(threads):return {}
     frames=threads[i].get('frames',[])[:64]
     last=d.get('lastExceptionBacktrace',[])[:64]
+    # Compare high-level system frames, excluding addresses, paths, proprietary
+    # IDE symbols and complete diagnostic text.
+    callsites=[]
+    for frame in frames:
+        name=group(frame)
+        if name.split('/')[-1] not in AREAS:continue
+        sym=(frame.get('symbol') or '').lower()
+        callsites.append(dict(image=name,tags=[tag for tag in TAGS if tag.lower() in sym]))
     methods=set()
     for frame in frames+last:
         for marker in ['NSApplicationMain','sharedApplication','finishLaunching','NSWindow','NSApplication','dispatch_assert_queue',
                        'abort','assert_rtn','objc_exception_throw','xpc_connection','CGSMainConnectionID','NSAssertionHandler',
                        'CFRunLoopRun','__exceptionPreprocess','pthread_kill','NSWorkspace','NSXPCConnection','NSMenu']:
             if marker in (frame.get('symbol') or ''):methods.add(marker)
-    return dict(triggered=[group(f) for f in frames],lastException=[group(f) for f in last],
+    return dict(triggered=[group(f) for f in frames],lastException=[group(f) for f in last],systemFrames=callsites,
                 api=sorted(methods),source=sorted({group(dict(imageIndex=k)) for k in range(len(libs)) if libs[k].get('name') in {'AppKit','Foundation','IDEKit','CoreFoundation','UIKitCore','Xcode','dyld_sim'}}))
 
 def crashes(exe,start,root=LOGS):
@@ -85,18 +104,20 @@ def identify(exe):
         if Path(parts[1]).resolve()==exe.resolve():matches.append(int(parts[0]))
     return matches
 
-def os_messages(pids,device):
+def os_messages(pids,device,process='Xcode'):
     # Accept only metadata and a small set of diagnostic categories from this
     # test's own processes. Never copy complete log lines to the artifact.
     if not pids:return {}
     result={}
     for key,cmd in [('host',['/usr/bin/log']),('sim',['xcrun','simctl','spawn',device,'log'])]:
-        predicate='process == "Xcode" AND ('+' OR '.join('processIdentifier == '+str(i) for i in sorted(pids))+')'
+        require(process in ('Xcode','OrchidPolicy'),'unknown diagnostic owner')
+        predicate='process == "'+process+'" AND ('+' OR '.join('processIdentifier == '+str(i) for i in sorted(pids))+')'
         stream=run(*cmd,'show','--last','3m','--style','ndjson','--predicate',predicate,timeout=100)
         events=[]
         tags=set()
         code=set()
         kinds=set()
+        assertions=[]
         for ln in stream.stdout.splitlines():
             if not ln.startswith('{'):continue
             try:row=json.loads(ln)
@@ -110,6 +131,10 @@ def os_messages(pids,device):
                 if '.simruntime/' in lib:kinds.add('simulator')
                 elif lib.startswith('/System/Library/'):kinds.add('hostSystem')
             msg=(row.get('eventMessage') or '').lower()
+            if 'assertion' in msg and len(assertions)<8:
+                assertions.append(dict(pid=row['processID'],sender=name if name in AREAS else 'other',
+                           markers=sorted(tag for tag in TAGS if tag.lower() in msg),
+                           images=sorted(n for n in AREAS if n.lower() in msg)))
             # Keep only allow-listed diagnostic categories, never whole log lines.
             for tag in ('xpc','ipc','bundle','entitlement','device','environment','simulator','macos','dyld',
                 'architecture','system library','launchservices','runtime','code sign','application support','plug-in',
@@ -118,7 +143,7 @@ def os_messages(pids,device):
                 'could not connect','failed to connect','cannot connect','invalid connection','window server','windowserver',
                 'bootstrap','failed to load','principal class','exception','invalid argument','assertion','not permitted','sandbox','terminated'):
                 if tag in msg:tags.add(tag)
-        result[key]=dict(status=stream.returncode,events=len(events),tags=sorted(tags),images=sorted(code),locations=sorted(kinds))
+        result[key]=dict(status=stream.returncode,events=len(events),tags=sorted(tags),images=sorted(code),locations=sorted(kinds),assertions=assertions)
     return result
 
 def sample(exe):
@@ -192,6 +217,60 @@ def trial(exe,device,key):
     return dict(sha256=before,finalSHA256=after,exit=proc.returncode,timeout=expired,
         messages=diagnostic(text),control=rows,observations=events,reports=reports,systemLog=messages)
 
+def policy_controls(device,spec):
+    """Vary only paths and documented Launch Services keys on a lab-owned Mac app."""
+    base=(WORK/'policy').resolve()
+    base.mkdir()
+    raw=base/'OrchidPolicy'
+    cli('xcrun','--sdk','macosx','clang','-target','arm64-apple-macos14.0','-fobjc-arc',
+        'host/PackageControl.m','-framework','AppKit','-framework','Foundation','-o',raw,timeout=210)
+    version=digest(raw)
+    data=dict(simulator=spec,launcher=version,cases=[])
+    def save():(OUT/'policy.json').write_text(json.dumps(data,indent=2)+'\n')
+    rows=[
+        ('Loose',None,None),('Deep','Layer/Other/Bin',None),
+        ('Flat','Studio.app',None),('Contents','Studio/Contents/MacOS',None),
+        ('Normal','Studio.app/Contents/MacOS',{}),
+        ('Agent','Studio.app/Contents/MacOS',{'LSUIElement':True}),
+        ('Background','Studio.app/Contents/MacOS',{'LSBackgroundOnly':True}),
+        ('Repeat','Studio.app/Contents/MacOS',{}),('DeepAgain','Layer/Other/Bin',None)]
+    for name,layout,keys in rows:
+        exe=raw
+        if layout:
+            folder=base/name/layout
+            folder.mkdir(parents=True)
+            exe=folder/raw.name
+            shutil.copy2(raw,exe)
+            if keys is not None:
+                info=dict(CFBundleExecutable=raw.name,CFBundlePackageType='APPL',CFBundleName='OrchidPolicy',
+                    CFBundleIdentifier='org.localtest.orchid.policy',CFBundleVersion='1',
+                    CFBundleShortVersionString='1.0',NSPrincipalClass='NSApplication',**keys)
+                (folder.parent/'Info.plist').write_bytes(plistlib.dumps(info))
+        require(digest(exe)==version and not identify(exe),'control input differs')
+        row=dict(name=name,path=layout,keys=keys,before=version)
+        data['cases'].append(row)
+        for mode,cmd in [('direct',[exe]),('spawn',['xcrun','simctl','spawn',device,exe])]:
+            start=time.time()
+            p=run(*cmd,timeout=140)
+            steps=[json.loads(s) for s in p.stdout.splitlines() if s.startswith('{') and '"stage"' in s]
+            pids={s['pid'] for s in steps}
+            sample=dict(steps=steps,exit=p.returncode,signal6='signal 6' in p.stderr.lower() or p.returncode==-6)
+            row[mode]=sample
+            if p.returncode and pids:
+                for delay in (2,3,6):
+                    time.sleep(delay)
+                    records=[r for r in crashes(exe,start) if r['pid'] in pids]
+                    if records:break
+                sample['reports']=records
+                sample['systemLog']=os_messages(pids,device,raw.name)
+            print('POLICY_TRIAL',name,mode,p.returncode,[s['stage'] for s in steps],flush=True)
+            save()
+            require(p.returncode!=124 and len(pids)==1,'missing own app observation')
+        row['after']=digest(exe)
+        save()
+        require(row['after']==version,'control executable changed')
+    print('POLICY_COMPLETE',len(rows),flush=True)
+
 def main():
     require(os.getenv('RUNNER_ENVIRONMENT')=='github-hosted' and cli('uname','-m')=='arm64','needs a fresh ARM64 Mac runner')
     base=Path(cli('xcode-select','-p')).resolve().parents[1]
@@ -252,6 +331,8 @@ def main():
                 print('STOCK_PROCESS_STILL_PRESENT',name,'inspect host and simulator observations separately',flush=True)
                 break
         print('ENTRY_EXPERIMENT_COMPLETE',len(report['trials']))
+        if os.getenv('ORCHID_POLICY')=='1':
+            policy_controls(device,spec)
     finally:
         run('xcrun','simctl','shutdown',device)
         run('xcrun','simctl','delete',device)

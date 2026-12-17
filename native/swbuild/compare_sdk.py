@@ -48,7 +48,7 @@ let mode="DEVICE"
 print("SDKSAMPLE",mode,6*7,NSStringFromClass(UIView.self))
 ''')
 
-def test(tag,mode,sim):
+def test(tag,mode,executables):
     sdk,target,platform={'device':('iphoneos','arm64-apple-ios18.0','IOS'),
         'sim':('iphonesimulator','arm64-apple-ios18.0-simulator','IOSSIMULATOR')}[tag]
     path=cli('xcrun','--sdk',sdk,'--show-sdk-path')
@@ -56,15 +56,17 @@ def test(tag,mode,sim):
     if mode=='xcrun':cmd+=['--sdk',sdk]
     cmd+=['swift','build','--package-path',str(sample),'--triple',target,'--sdk',path,'-j','3',
           '--scratch-path',str(work/(mode+'-'+tag)),'-Xswiftc','-gnone','-Xcc','-g0']
-    if mode in ('native','native-root'):
+    if mode in ('native','native-root','native-tool'):
         cmd+=['--build-system','native']
     if mode in ('link','xcrun','sdkenv','explicit','native-root'):
         cmd+=['-Xlinker','-syslibroot','-Xlinker',path]
+    if mode=='swiftbuild':
+        cmd+=['--build-system','swiftbuild']
     if mode=='explicit':cmd+=['-Xswiftc','-sdk','-Xswiftc',path]
     if mode=='driver':cmd+=['-Xswiftc','-Xcc','-Xswiftc','-isysroot','-Xswiftc','-Xcc','-Xswiftc',path]
     env=os.environ.copy()
     if mode=='sdkenv':env['SDKROOT']=path
-    if mode in ('tool','toolclang'):
+    if mode in ('tool','toolclang','native-tool'):
         # Launch the chosen Swift driver directly. Package manifests are
         # compiled for macOS, so never force the device SDK on the manifest.
         env.pop('SDKROOT',None)
@@ -72,15 +74,16 @@ def test(tag,mode,sim):
     if mode in ('clang','toolclang','both','via-driver','native-root'):
         option='-Xlinker-driver' if mode=='via-driver' else '-Xclang-linker'
         cmd+=['-Xswiftc',option,'-Xswiftc','-isysroot','-Xswiftc',option,'-Xswiftc',path]
-    if mode=='both':cmd+=['-Xlinker','-syslibroot','-Xlinker',path]
+    if mode in ('both','native-tool'):cmd+=['-Xlinker','-syslibroot','-Xlinker',path]
+    print('SDK_BUILD',tag,mode,flush=True)
     result=subprocess.run(cmd+['-v'],cwd=work,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors='replace',timeout=440)
     text=result.stdout.replace(str(work),'<work>').replace(str(Path.home()),'<home>')
-    lines=[v for v in text.splitlines() if 'warning:' in v or 'error:' in v or '/clang ' in v or '/ld ' in v or '/swiftc ' in v]
+    lines=[v for v in text.splitlines() if any(k in v for k in ['warning:','error:','/clang ','/ld ','/swiftc ','-platform_version '])]
     (out/(tag+'-'+mode+'.txt')).write_text('\n'.join(lines)+'\n')
     entry=dict(target=target,sdk=Path(path).name,status=result.returncode,
          warning=text.count('[-Wincompatible-sysroot]'),paths=sorted(set(re.findall(r'/(MacOSX[^/\s]*\.sdk|iPhone[^/\s]*\.sdk)(?=\s|/|$)',text))))
     if result.returncode==0:
-        binary=Path(subprocess.check_output(cmd+['--show-bin-path'],env=env,cwd=work,text=True).strip())/'Article'
+        binary=Path(subprocess.check_output(cmd+['--show-bin-path'],env=env,cwd=work,text=True,timeout=190).strip())/'Article'
         require(binary.is_file() and work in binary.resolve().parents,'wrong build product')
         actual=cli('xcrun','--sdk',sdk,'--show-sdk-version',timeout=160)
         raw=binary.read_bytes()
@@ -89,35 +92,53 @@ def test(tag,mode,sim):
         except RuntimeError as err:
             print('SDK_REJECTED',mode,tag,actual,err,flush=True)
             entry.update(rejected=str(err),expectedSDK=actual,sha=digest(binary))
+            build=[struct.unpack_from('<III',raw,off+8) for cmd,off,size in commands(raw) if cmd==0x32 and size>=24]
+            entry['buildVersions']=build
             return entry
         link=[v for v in lines if '/clang ' in v and '--target='+target in v and 'Article' in v]
         entry.update(sha=digest(binary),linkJobs=len(link),
             targetSDK=any('--sysroot '+path in v for v in link),explicitRoot=any('-isysroot '+path in v for v in link))
         if tag=='sim':
-            answer=cli('xcrun','simctl','spawn',sim,binary,timeout=320)
-            require(answer=='SDKSAMPLE SIMULATOR 42 UIView','wrong runtime')
-            entry['answer']=answer
-    print('SDK_RESULT',tag,mode,entry['status'],entry['warning'],entry.get('platform'),entry.get('answer'),flush=True)
+            executables[mode]=binary
+    print('SDK_RESULT',tag,mode,entry['status'],entry['warning'],entry.get('platform'),flush=True)
     return entry
 
 def main():
     os.environ['DEVELOPER_DIR']=str(newest()/'Contents/Developer')
     product()
+    # Finish and preserve all cross-compilation evidence before booting the
+    # simulator. The first boot may temporarily starve unrelated host tools.
+    data=dict(host=cli('xcodebuild','-version',timeout=210),swift=cli('xcrun','swift','--version',timeout=180),results={})
+    print(data['host'],data['swift'],flush=True)
+    def save():
+        (out/'sdk.json').write_text(json.dumps(data,indent=2)+'\n')
+    save()
+    (out/'swift-build-help.txt').write_text(cli('xcrun','swift','build','--help',timeout=180))
+    modes=(['plain','native','native-root','native-tool','tool','clang','toolclang','both','via-driver','swiftbuild']
+           if os.environ.get('SDK_COMPARE')=='linker' else ['plain','link','xcrun','sdkenv','explicit','driver'])
+    executables={}
+    for mode in modes:
+        for tag in ['sim','device']:
+            data['results'][mode+'-'+tag]=test(tag,mode,executables)
+            save()
+    require(executables,'all simulator builds rejected')
     device,spec=create()
     try:
-        cli('xcrun','simctl','bootstatus',device,'-b',timeout=500)
-        data=dict(host=cli('xcodebuild','-version'),swift=cli('xcrun','swift','--version'),device=spec,results={})
-        (out/'swift-build-help.txt').write_text(cli('xcrun','swift','build','--help',timeout=150))
-        modes=(['plain','tool','clang','toolclang','both','via-driver','native','native-root'] if os.environ.get('SDK_COMPARE')=='linker'
-                else ['plain','link','xcrun','sdkenv','explicit','driver'])
-        for mode in modes:
-            for tag in ['sim','device']:
-                data['results'][mode+'-'+tag]=test(tag,mode,device)
-                (out/'sdk.json').write_text(json.dumps(data,indent=2)+'\n')
+        data['device']=spec
+        save()
+        cli('xcrun','simctl','bootstatus',device,'-b',timeout=530)
+        for mode,binary in executables.items():
+            entry=data['results'][mode+'-sim']
+            require(digest(binary)==entry['sha'],'product was replaced')
+            answer=cli('xcrun','simctl','spawn',device,binary,timeout=350)
+            require(answer=='SDKSAMPLE SIMULATOR 42 UIView','wrong runtime')
+            entry['answer']=answer
+            print('SDK_RUNTIME',mode,answer,flush=True)
+            save()
         clean=[mode for mode in modes if all(r['status']==0 and r['warning']==0 and r.get('targetSDK')
             for r in (data['results'][mode+'-'+tag] for tag in ['sim','device']))]
         data['clean']=clean
-        (out/'sdk.json').write_text(json.dumps(data,indent=2)+'\n')
+        save()
         print('SDK_CLEAN',*clean)
         print('SDK_MATRIX_COMPLETE',len(data['results']))
         require(all(data['results']['plain-'+t]['status']==0 for t in ['sim','device']),'baseline failed')
