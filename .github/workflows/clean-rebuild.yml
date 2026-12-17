@@ -63,10 +63,33 @@ jobs:
           mkdir out
           python3 -B scripts/prepare_rebuild_ci.py | tee out/restore.log
           cd work/rebuilt
-          bash editor/local-build.sh 2>&1 | tee ../../out/rebuild.log
+          report="$GITHUB_WORKSPACE/out"
+          real="$GITHUB_WORKSPACE/work/swift-syntax"
+          test ! -e "$real"
+          # No release-path checkout exists during the overlay trial.
+          if ORCHID_SYNTAX_OUT="$PWD/work/syntax-virtual" ORCHID_SYNTAX_VIRTUAL=1 bash editor/parser.sh macosx > "$report/virtual.log" 2>&1; then
+            test ! -e "$real"
+            echo "VIRTUAL_CHECKOUT_ABSENT" | tee -a "$report/virtual.log"
+          else
+            tail -20 "$report/virtual.log"
+            echo "VIRTUAL_COMPILE_FAILED" | tee -a "$report/virtual.log"
+          fi
+          ORCHID_SYNTAX_ROOT="$real" bash editor/local-build.sh 2>&1 | tee "$report/rebuild.log"
           bash editor/retest.sh prepare
-          python3 -B editor/verify.py out --binaries-only | tee ../../out/verify.log
-          python3 -B scripts/compare_rebuild.py ../test-dist/IPA/Orchid-resign.ipa out/Orchid-resign.ipa ../../out/rebuild.json | tee ../../out/compare.log
+          python3 -B editor/verify.py out --binaries-only | tee "$report/verify.log"
+          cp work/MacProbe-mac "$report/Orchid-canonical"
+          cp work/syntax/macosx/SwiftSyntax-LICENSE.txt "$report/"
+          if grep -q '^VIRTUAL_CHECKOUT_ABSENT$' "$report/virtual.log"; then
+            mkdir -p work/with-vfs
+            bash editor/link-main.sh work/syntax-virtual/parser.a work/with-vfs/Orchid
+            cp work/with-vfs/Orchid "$report/Orchid-virtual"
+          fi
+          mkdir -p work/with-prefix
+          ORCHID_SYNTAX_OUT="$PWD/work/syntax-nested" bash editor/parser.sh macosx 2>&1 | tee "$report/nested.log"
+          bash editor/link-main.sh work/syntax-nested/parser.a work/with-prefix/Orchid
+          cp work/with-prefix/Orchid "$report/Orchid-nested"
+          python3 -B scripts/compare_rebuild.py ../test-dist/IPA/Orchid-resign.ipa out/Orchid-resign.ipa "$report/rebuild.json" | tee "$report/compare.log"
+          python3 -B scripts/parser_locations.py ../test-dist/IPA/Orchid-resign.ipa "$report" | tee "$report/locations.log"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

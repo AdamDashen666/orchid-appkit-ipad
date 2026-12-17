@@ -1,6 +1,6 @@
 """Check the original and independently reassembled device packages without trusting ZIP timestamps."""
 from pathlib import Path
-import json,hashlib,sys,zipfile,plistlib
+import json,hashlib,sys,zipfile,plistlib,re
 from windows_replay import load,text_section
 from check_ipa import require
 
@@ -34,7 +34,29 @@ def compare(original,new):
     require(not differences,'investigate changed instructions '+str(differences))
     print('REBUILD_COMPARE_PASS',original['build'],'same full IPA',original['sha']==new['sha'])
 
-if __name__=='__main__':
+def verify_record(original,folder):
+    record=json.loads((folder/'rebuild.json').read_bytes())
+    first=read(original)
+    require(first==record['original'],'source IPA changed')
+    new=record['rebuilt']
+    require(re.fullmatch('[a-f0-9]{64}',new['sha']) and
+        all(re.fullmatch('[a-f0-9]{64}',v['image']) for v in new['parts'].values()),'invalid image digests')
+    compare(first,new)
+    lines=lambda name:(folder/name).read_text(encoding='utf8',errors='replace').splitlines()
+    output=lines('compare.log')
+    require(any(s.startswith('PREPARED_BUILD_TREE ') for s in lines('restore.log')),'no input restoration')
+    require('IPA SHA256 '+new['sha'] in lines('verify.log') and
+        any(s.startswith(new['sha']+' ') and s.endswith('out/Orchid-resign.ipa') for s in lines('rebuild.log')),
+        'inconsistent new package hash')
+    for name,r in new['parts'].items():
+        require(output.count('REBUILD_TEXT '+name+' True '+r['text'])==1,'inconsistent rebuild log')
+    require(output.count('REBUILD_COMPARE_PASS '+first['build']+' same full IPA '+str(new['sha']==first['sha']))==1,
+            'rebuild conclusion mismatch')
+    print('REBUILD_LOG_MATCH',len(new['parts']),'components')
+
+if __name__=='__main__' and '--record' in sys.argv:
+    verify_record(Path(sys.argv[2]),Path(sys.argv[3]))
+elif __name__=='__main__':
     original,rebuilt,dest=map(Path,sys.argv[1:])
     a,b=map(read,[original,rebuilt])
     dest.write_text(json.dumps({'original':a,'rebuilt':b},indent=2,sort_keys=True)+'\n',encoding='utf8')
