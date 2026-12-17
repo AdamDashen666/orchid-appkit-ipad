@@ -10,28 +10,35 @@ from retag import commands
 PRODUCTS=('Orchard','Orchard','Pulse','Pulse')
 TARGETS=('device','sim')
 def load(path):return json.loads(path.read_bytes())
-def collect(work,objects):
+def collect(work,objects,observed):
     # Nothing in this directory existed before installation on the new UDID.
     # Only small MH_OBJECT records from known compiler output paths may be kept.
+    active=False
     for base in work.iterdir():
         if not re.fullmatch('[0-9A-Fa-f-]{36}',base.name) or base.is_symlink():continue
-        for target in TARGETS:
+        active=True
+        for target in reversed(TARGETS):
             p=base/target/'Swift.o'
             try:
-                if p.is_symlink() or not p.is_file() or p.resolve()!=p or not 200<=p.stat().st_size<=30000:continue
+                info=p.stat(follow_symlinks=False)
+                identity=(info.st_ino,info.st_mtime_ns,info.st_size)
+                if observed.get(p)==identity or not 200<=info.st_size<=30000:continue
+                if p.is_symlink() or not p.is_file() or p.resolve()!=p:continue
                 with p.open('rb') as f:b=f.read(30001)
                 if len(b)>30000 or b[:4]!=b'\xcf\xfa\xed\xfe' or len(b)<200 or struct.unpack_from('<I',b,12)[0]!=1:continue
                 objects[(base.name,target,sha(b))]=b
+                if len(b)==info.st_size:observed[p]=identity
                 require(len(objects)<100,'unexpected number of object files')
             except (FileNotFoundError,NotADirectoryError):
                 pass # the editor removes its own scratch directory after packaging
+    return active
 
 def observe(device,container,folder):
     scratch=container/'tmp'
     require(scratch.is_dir() and scratch.resolve()==scratch and
             not list((container/'Library/Caches').glob('Studio-*.json')),'not an empty lab container')
     subprocess.run(['ruby','editor/project.rb'],check=True)
-    objects={}
+    objects,observed={},{}
     args=['xcodebuild','test','-project','work/EditorChecks.xcodeproj','-scheme','EditorChecks',
           '-destination','platform=iOS Simulator,id='+device,'-derivedDataPath','work/Derived',
           '-parallel-testing-enabled','NO','-only-testing:OrchidUITests/EditorUI/testObjectIdentity',
@@ -42,8 +49,10 @@ def observe(device,container,folder):
             try:
                 while child.poll() is None:
                     require(time.monotonic()<deadline,'UI deadline expired')
-                    collect(scratch,objects)
-                    time.sleep(.025)
+                    # The simulator object is the last to be created. The
+                    # compiler can finish linking and erase it within 25 ms.
+                    active=collect(scratch,objects,observed)
+                    time.sleep(.0008 if active else .005)
             finally:
                 if child.poll() is None:child.terminate()
     print('OBJECT_CAPTURE',child.returncode,len(objects),flush=True)
@@ -55,6 +64,7 @@ def observe(device,container,folder):
     reports.sort(key=lambda x:x[0]['time'])
     (folder/'transactions.json').write_text(json.dumps([r for r,_ in reports],sort_keys=True,indent=2)+'\n')
     require(child.returncode==0 and len(reports)==4,'four compiler runs were not completed')
+    missing=[]
     for i,(row,compile_id) in enumerate(reports):
         product=PRODUCTS[i]
         require(product==row['product'] and row['completed'] is True,'build failed')
@@ -63,7 +73,10 @@ def observe(device,container,folder):
             _,_,size,digest=record.split()
             obj=objects.get((compile_id,kind,digest))
             print('OBJECT_ARTIFACT',i,kind,size,digest,'found',obj is not None,flush=True)
-            require(obj and len(obj)==int(size),'Swift.o not observed during this build')
+            if not obj:
+                missing.append((i,kind))
+                continue
+            require(len(obj)==int(size),'unexpected Swift.o size')
             require(b'/Users/' not in obj and b'/private/' not in obj,'unexpected local file name')
             name=product+'-0'+str(i%2+1)
             (folder/(name+'-'+kind+'.o')).write_bytes(obj)
@@ -71,6 +84,7 @@ def observe(device,container,folder):
             source=container/'Documents'/archive
             require(source.is_file() and source.resolve()==source and 1000<source.stat().st_size<300000,'bad export')
             (folder/archive).write_bytes(source.read_bytes())
+    require(not missing,'Swift.o not observed during builds '+str(missing))
     cli('xcrun','simctl','io',device,'screenshot',folder/'four-builds.png',timeout=90)
 
 def capture(archive,folder,runtime):
