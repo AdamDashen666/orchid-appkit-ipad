@@ -6,6 +6,103 @@
 
 实验保留 Apple 的签名与平台限制。没有制作 Apple Xcode 的重签包，没有修改系统、固件、设备安全设置或 Apple SDK。可查阅 [Apple 的 Xcode 与 SDK 协议](https://www.apple.com/legal/sla/docs/xcode.pdf)，本次读取的 EA2002 版本首页及第 2.7 节涉及 macOS 执行环境、修改和再分发，条款含例外。项目仅公开自写代码、符合许可的开源材料、构建流程和可复核的测试方法。
 
+## 27.3 RC 增量结果与六版复核
+
+本节覆盖 Xcode 16.4、26.3、26.6、27.1、27.2、27.3 RC（27C47）。后文的五版表和早期实验保留当时的工具与范围。下列编号指向公开工作流，验证脚本只读取实验结果和自写产物。
+
+- [27.3 桌面控制](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50087074127)以真实 GUI 和命令行编译示例，两者均输出 `Total: 42 km`，六个版本的桌面控制全部通过。
+- [安装和启动](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50063369249)被内嵌扩展标识符的前缀要求挡住。[同一自写扩展的正反对照](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50087142617)改变标识符关系后通过安装。后续依赖检查仍然独立。
+- [直接启动观察](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50081832767)在进程号相同的采样与崩溃记录中发现 Mac 端 AppKit 和服务注册，随后收到 SIGABRT，退出码 134。27.1 与 27.3 的记录均未证实 iPad 窗口出现。
+- [可达图](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50085962425)和[加载实测](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50093766929)覆盖 27.3 的 79 个包内映像。主程序单独对照，其余 78 个由 78 个全新的测试进程分别尝试。76 个 arm64 库预检通过，实际加载全部因平台失败，另两个 arm64e 库因架构失败。模拟器运行时为 27.2。自写控制库加载并返回 42。
+- [六个关键库](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50080103212)与此前五版的采样共计 36 项。12 项预检通过，26 项实际报告平台错误、10 项报告架构错误。27.3 的六项已包括在 78 项中。
+- [真实链接和地址检查](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50106844996)使用构建 26 的程序、框架与两套目标。在 SDK 和编辑器适配层里查到启动器直接引用的 41 / 42 个同名符号。另行检查 `IDEApplication` 未找到。启动图中的 535 个 AppKit 强引用只能查到 93 个同名地址，442 个仍缺。签名、提供方与运行行为仍需独立验证。
+
+### 从启动器过渡到 IDEKit
+
+`host/verify_routes.py` 读取按引用者记录的实际相对路径，分别从主程序和 IDEKit 计算最短路径。对每个版本，两个起点都计入自身。前五版的启动器没有非可选的直接包内引用。27.3 增加 `Xcode → DVTSystemPrerequisitesUI → DVTSystemPrerequisites`。同一版本从 IDEKit 可到达 78 个映像，后两个框架同时出现在这部分。六版合计 456 条映像记录、1,117 条有方向的引用。旧版同一个 `@rpath/libXCTestSwiftSupport.dylib` 有时指向两处不同位置，故用完整相对路径和来源确认身份。
+
+在 27.3 的 78 个加载样本中，39 个库在直接扫描时没有发现缺少系统路径、强符号或提供方不匹配。对 26 个库，连同它们的非可选包内依赖逐项核对也得到相同结论。26 项实际加载全部被平台检查拒绝。这里没有分析按名字动态调用的所有接口，不应由静态名称表估算直接移植的成功率。
+
+### 兼容层中的类型和行为
+
+[26.5](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50117568978) 与 [27.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50105773711) 使用构建 26 同一模拟器归档。36 个类、311 个候选项，其中 304 个在 Mac 上可查到方法。两次比对均有 173 项编码相同、107 项缺方法、23 项缺类、1 项编码不同。27.3 启动器文本与 5 个不同的样本方法名重合，涉及 7 组类与方法。字符串本身不能说明消息的实际接收者。
+
+[独立类型实验](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50112546355)在相同的自写 Mac 菜单客户端上保留旧声明对照，设置 `ORCHID_MATCH_ALERT_STYLE=1` 后将 `NSAlert.alertStyle` 的读写编码从 `q/q` 调整成与 Mac 一致的 `Q/Q`。三种样式复测通过。同步 `runModal` 仍返回 −1001。构建 26 默认配置保持原样。
+
+### SDK 和进程
+
+六套 SDK 各做 13 项类型或链接检查。Swift 源码中的 `Process` 与 Objective-C 源码中的 `NSTask` 均未通过 iPhoneOS 目标类型检查，相关类符号可独立链接。`NSXPCConnection` 和 `posix_spawn` 的源码和链接检查通过。
+
+[两套主机](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50108344529)及[补测主机](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50119658154)使用同一个自写测试，分别运行 Mac 命令和安装后的模拟器应用。匿名 XPC 端点的应答进程始终是请求进程，返回 42。单独启动自身固定算术分支能观察到新 PID 和退出码 42。缺失路径始终返回 2。实验只适用于三个 Mac 环境及 26.2、26.5、27.2 的 M4 模拟器，设备进程和 Xcode 的命名服务没有经过这种验证。
+
+### 六个版本的主类注册与 84 个模拟器加载测试
+
+在 [16.4 和 26.3](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50131653541)、[26.6](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50131643835)、[27.1 到 27.3](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50128234200) 上，每个版本启动两个独立 Mac 客户端。六版的主类 `IDEApplication` 均在真正打开 IDEKit 后才出现。预检后仍未注册。框架导出地址、运行时类地址及映像归属相符。继承链为 `IDEApplication → NSApplication → NSResponder → NSObject`。
+
+27.3 的 IDEKit 实验进程在 Xcode 包内实际映射了 84 个映像。以同一份静态清单的 78 项为基准，多出的 6 个分别是 DVTNFASupport、DTDeviceServices、DebugSymbolsDT、ManagedBackgroundAssetsXcodeSupport、RecountDT 和 ResultDataPublisher。[同一组路径的重复实验](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50131937517)在 27.2 模拟器上对这六份文件分别执行预检和加载。它们均通过预检并在实际加载时报告平台不兼容。总计 82 个通过预检，82 个因平台不符失败，另 2 个因架构不符失败。成功数为 0/84。没有改签或打包 Apple 映像。
+
+### 打开工程后，原版实际使用了哪些文件
+
+在[一台新分配的 Apple Silicon Mac](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138816740) 上正常打开 Xcode 27.3，用原版界面切换文件和构建工程。在同一个 Xcode 进程的四个时点通过 `lsof -d txt` 记录应用包内的文本映射，逐一读取对应磁盘文件的 ARM Mach-O 头、平台和导入元数据。没有给原版进程注入代码，也没有把系统框架或其他进程的文件计入这张表。
+
+| 已确认的界面状态 | Xcode 包内已映射的 Mach-O 路径 | 对应文件的不同 AppKit 强引用 |
+| --- | ---: | ---: |
+| 首次到达 main.swift 第 2 行 | 366 | 1,026 |
+| 切换到 Distance.swift 第 2 行 | 366 | 1,026 |
+| 回到 main.swift 第 1 行 | 366 | 1,026 |
+| 用原版界面构建完成 | 372 | 1,027 |
+
+前三次的路径集合相同，最后一次增加 6 个。新出现的文件包括 `AppShortcutsEditorUI` 和 `AppIntentSchemas`，不能据此确定谁触发了加载。372 条路径覆盖先前 Mac 探针中的 84 个库及启动器，还多出 287 条。合计 1 个主程序、368 个动态库和 3 个 Mach-O bundle。其中 354 个文件的 ARM 头只标记 macOS，另 18 个同时标记 macOS 和 Mac Catalyst，没有一个标记原生 iOS 或 iOS 模拟器。一次文件映射不意味着它的每个方法都被实际调用。
+
+启动图 535 个强引用都出现在本次样本中。新发现的 492 个名字里，491 个不在当前适配层的导出表里。仅和适配层比较时，535 个原有名字缺 473 个，1,027 个名字缺 964 个。另有些名字由 iOS 系统框架提供，不能把这两个缺口当成最终链接结果。
+
+同一时段还做了 44 次进程抽样，仅保留原版 Xcode 安装目录内的可执行文件路径和进程编号。共观察到 11 个不同的进程，包含 Xcode 本身、`SWBBuildService`、`SourceKitService`、`clang-stat-cache` 等。只有 1 个进程当时的父进程编号是这个 Xcode。不能把所有后台活动都归因于这次构建，也不能排除短时进程漏采。命令行复核安排在界面采样以后。
+
+明细在 `Evidence/Active` 的 `active.csv`、`processes.csv` 和 `counts.json`。原始记录可交叉匹配主进程、时间点、源文件行号及先前的库摘要。针对错误输入的 54 项测试全部通过。
+
+### 对实际界面所用文件继续做加载与链接检查
+
+[另一台 Mac 的独立复核](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50143546196)重新读取了 372 个文件。逐一核对相对路径、文件摘要、Mach-O 头与强导入集合，随后用 0.15.3 的设备和模拟器适配层分别链接自写的地址表。两套目标的逐名判定完全一致。只取地址并检查归属，没有调用原版实现。
+
+| 原版 27.3 样本 | AppKit 强引用 | 仅系统可解析 | 加入构建 27 后可解析 | 仍缺 |
+| --- | ---: | ---: | ---: | ---: |
+| 启动图 | 535 | 33 | 93 | 442 |
+| 界面已打开工程 | 1,026 | 102 | 163 | 863 |
+| 界面构建完成 | 1,027 | 102 | 163 | 864 |
+| 其中 SourceEditor | 226 | 20 | 58 | 168 |
+| 其中 IDESourceEditor | 70 | 7 | 28 | 42 |
+| 其中 IDEInterfaceBuilderCocoaIntegration | 376 | 11 | 49 | 327 |
+
+行与行之间有交集。新增的 492 个名字中，本轮链接能找到 70 个。构建后的 163 个地址实际落在 AppKitShim 63 个、UIFoundation 93 个、CollectionViewCore 6 个、UIKitCore 1 个。地址面板显示 201 个，因为它还包含 38 个启动器直接引用的非 AppKit 名字。本次在构建后新见的一个强引用是 `_NSToolbarToggleSidebarItemIdentifier`。
+
+按引用文件数排序，找不到的名字中，NSBezierPath 与 NSGraphicsContext 的类符号各被 41 个文件引用，NSPasteboard 被 40 个文件引用，NSPasteboardTypeString 被 33 个文件引用。SourceEditor 也引用了这四项。`Evidence/Active/Bindings/symbols.csv` 可按名称复核。
+
+从静态图和 IDEKit 对照以外的映像中再选九个普通框架。选样包括 `Frameworks` 和 `SharedFrameworks` 中新增的 AppKit 强引用数较高的六个库，再补 DVTSourceEditor、arm64e 的 SimulatorKit、兼有 Catalyst 标记的 DebugHierarchyFoundation。实测 SourceEditor、XcodeCloudKit、AssetCatalogKit、TestResultsUI、Xcode3UI、DVTProductsUI、DVTSourceEditor 和 DebugHierarchyFoundation 预检为真，实际加载报平台不兼容。SimulatorKit 预检为假，实际加载报架构不兼容。
+
+**原版模拟器试载的去重合计为 93 个库，90 个预检通过，0 个实际成功。** 按错误分为 90 个平台不兼容、3 个架构不兼容。全部对应 Mac 上观察到的映射。其他 279 条路径含主程序，没有把它们算成试载失败。前面 IDEKit 部分的 84 个库是这个总数的子集。
+
+本机还验证了 59 项错误输入，包括调换应用版本、遗漏加载记录、替换文件摘要、改动提供者或更改实际试载结果。
+
+### 四个缺失名称的实际行为对照
+
+从 SourceEditor 的缺口中选出 `NSBezierPath`、`NSGraphicsContext`、`NSPasteboard`、`NSPasteboardTypeString`。在 372 个包内文件中，分别有 41、41、40、33 个文件强引用这些名称。实验只在独立应用 Orchid Ink 中实现所需行为，**没有将这四个名称计入主编辑器的可用项**。构建 27 的原始测量仍有 864 个缺失名称，未让 SourceEditor 或其他 Apple 私有库在模拟器中运行。
+
+[构建 1 的最终对照](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50150262478)使用公开源码提交 `62c6c8d719eafb111799e141d7623a2b408df77e`。同一份自写 Mac ARM64 主程序先在 Mac AppKit 下生成数据，再转换加载命令，分别制作模拟器版和设备版。[Ink-xcode-27 构件 17161498266](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50150262478/artifacts/17161498266) 的外层 ZIP SHA-256 为 `e139f3df23688bfe99ddb1d6d23df18f8f016a776b1930023e78862e897431c4`，其中设备 IPA 的 SHA-256 为 `e387e79f94f827fdce923d0df29906cb75a97cec40f626057a494f576f53fe83`。
+
+- Mac、模拟器和设备包的主程序 `__text` 均为 11,268 字节，内容相同。两个移动适配层各有 64 个方法实现和 96 条无实现地址的方法描述。本次对比了其中 28 个方法的运行时类型编码。
+- Mac 和 M4 11 英寸模拟器 27.2 分别生成两张 800 × 336 的 RGBA 画布。42 km 与 49 km 两种状态合计 537,600 个像素，跨平台差异为 0。两种状态之间改变 2,056 个像素。模拟器触摸记录为 42 → 49 → 42。比较的是原始画布，未把状态栏、按钮或整个桌面截图当成比对输入。
+- 实测了关闭曲线、命中判断、保存及恢复绘图状态、两块临时粘贴板间的隔离，以及包含中文、换行、制表符和表情的文字回读。代码只新建并释放本应用专用的粘贴板，不访问通用粘贴板。实现参考 [Apple 的 NSGraphicsContext 说明](https://developer.apple.com/documentation/appkit/nsgraphicscontext) 和 [UIKit 独立粘贴板接口](https://developer.apple.com/documentation/uikit/uipasteboard/withuniquename%28%29)。
+
+[第一次测试](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50146768869)在 Mac 对照阶段失败，闭合之后实际有 9 项而非预期的 8 项。[第二次测试](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50147454635)记录了完整几何信息。两端都能绘图，模拟器操作也通过，但模拟器少了闭合后回到起点的移动、`releaseGlobally` 少了 `oneway` 类型标记，两张图分别有 31、41 个像素不一致。适配层补上移动及方法限定符，并按 [Apple 路径文档](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/CocoaDrawingGuide/Paths/Paths.html) 显式设置 0.6 的曲线平坦度。多项修复一并复测通过，未单独量化各项对像素的影响。
+
+完整包中 `Evidence/Ink/Trials` 保存两次失败的原始记录。`Source/launch/test_ink.py` 能复现上述差异，另拒绝 33 份不完整、被修改或操作顺序不符的测试输入。物理 iPad 上的屏幕显示、剪贴板行为及系统信任仍待验证。
+
+[第二组对照](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50152512798)在同一公开提交上用 Xcode 26.6 重新编译，并在 11 英寸 M4 模拟器 26.5 上完成相同的测试。[Ink-macos-26 构件 17162223670](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50152512798/artifacts/17162223670) 里的 Mac 和模拟器原始画布、JSON 都与第一组相同。两组各自使用不同编译器，客户端的指令段摘要不同，不能理解为同一二进制跨系统运行。第二组适配层有 64 个方法实现和 95 条方法描述。完整包只保留第二组的 Mac 与模拟器对照材料，供试装的仍是第一组设备包。
+
+## 早期五版实验记录
+
+以下保留之前五个版本的测量范围。
+
 ## 直接安装和启动的证据
 
 用五份预装、未修改的 Xcode.app 做测试。每次新建 11 英寸 M4 模拟器，先验证转换后的 MacProbe，再测试未转换的自写桌面客户端，最后用 simctl 安装 Xcode 并独立发出启动请求。测试前后主机 Xcode 可执行文件的 SHA-256 一致。运行编号为 [49709293969](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49709293969)、[49711557322](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49711557322) 和 [49711564832](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49711564832)。

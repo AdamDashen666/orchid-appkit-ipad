@@ -2,6 +2,63 @@
 
 以下运行编号均来自 [公开的 GitHub Actions](https://github.com/AdamDashen666/orchid-appkit-ipad/actions)。构件会过期，实验用的日志、截图和离线检查工具随本机交付目录保留。每轮作业需按平台单看结果，不能只根据作业总状态下结论。
 
+## Orchid 0.15.3，build 27
+
+- [构建和两组补充测试](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50134628712) 的源码为 `4cca26b26a85f9e113169f72bd30f898eb77da48`。在 `Editor-evidence` 构件 17157144214 中，设备原件 `Orchid-resign.ipa` 的 SHA-256 为 `9de79af837cc8043448d4bd2a3c15b474b310c25ab17effef5ef33b685f70592`。此值是文件摘要，GitHub 外层 ZIP 摘要不同。使用个人证书重签后不应再比较文件整体摘要。
+- `simulator-only` 构件 17155897163 内的 `simulator-only.tar` 为 `8f9b91888173b336dd456449bfb7b901086fa8dea90479a974aa7f2528ed7ed1`。这是不同的平台目标，不能用作设备安装包。
+- 首版[候选构建](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50127148935)在 Pulse 导出后因 CoreText 截断提示混入控制台而失败。确认两组环境原始报错，增加到 30 项诊断样例，再复核修复后的完整交互流程。
+- [方法类型复核](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138408493)在 27.2 确认 304 项中匹配从 173 增至 174。直接解析两版的设备和模拟器适配层后，498 个实现中仅发现 NSAlert 的样式读写类型从有符号改为无符号。本次没有解决缺失的 107 个方法和 23 个类缺失项。
+- [文稿导入](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138396345)重新核验外部原件、独立副本、编译及子应用点击。 [存档单独启动](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50143973827)在新的 11 英寸 M4、系统 27.2 模拟器分别安装并启动编辑器、Orchard 和 Pulse。
+
+### 新版五组复核
+
+| M4 模拟器 | 系统 | 实际测试记录 | 11 份原始导出与构建 26 首组的比较 |
+| --- | --- | --- | ---: |
+| 11 英寸 | 26.2 | [新版主作业](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50134628712) | 11 / 11 |
+| 13 英寸 | 18.5 | 同次运行中的 18.5 复测 | 11 / 11 |
+| 13 英寸 | 26.2 | [独立复测](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138371454) | 11 / 11 |
+| 13 英寸 | 26.5 | [独立复测](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138384693) | 11 / 11 |
+| 13 英寸 | 27.2 | 同次运行中的 27.2 复测 | 11 / 11 |
+
+各次用同一份构建 27 模拟器输入，六个映像摘要一致。每组都包含一次预期类型错误和修复，最终得到五个设备包、五个模拟器 ZIP 和一个 WASM。新版的 55 个文件与基准 26 首组按各自文件名逐一比较，全部相同。新版四次复测相对新版首组仍有每组十个 Swift 目标文件摘要变化，十二个 Clang 目标一致。参见 `Evidence/Update/exports.csv`。该结论限于自带的少量示例。
+
+[新版独立启动记录](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50143973827) 另在 11 英寸、27.2 的 M4 模拟器上从原始 TAR 校验并分别安装、启动三个应用。归档的 SHA-256 为 `8f9b91888173b336dd456449bfb7b901086fa8dea90479a974aa7f2528ed7ed1`，与构建 26 字节数相同，内容不同。两版在测试中交换输入和启动记录会被拒绝。
+
+### 新版的源码重建
+
+[0.15.3 独立重建](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50148818550)在新的 macOS 作业里按锁定的输入从空目录重建。与交付的构建 27 比较，四个映像的指令段和所查加载信息一致，132 份规则摘要一致。三个内嵌框架可执行文件逐字节相同，主程序整文件和整个 IPA 不同。重建 IPA 的 SHA-256 为 `2e0df0f28230697755dd94533c7669931b96b4acc0b63ff92420a11cc10c3719`。保留主构建原件供试装。复核数据见 `Evidence/Update/Rebuild`。
+
+这轮也观察到相同的路径影响。主程序在规范路径、嵌套路径、映射回规范路径下的指令段大小分别是 9,797,252、9,797,248 和 9,797,252 字节。映射恢复了指令段的一致性，无法据此判断整个签名文件的所有差异都由路径造成。
+
+### 指令段相同后又检查了哪些内容
+
+对自写的 Orchid 主程序进一步核对。构建 26 与 27 的 `__text` 相同，但在实际调用时还会经过链接器生成的跳转代码。两版的 Mac 程序及设备程序各自比较，发现除了 UUID 与签名区域之外，还有 462 条 ARM64 加载指令存在差异。
+
+| 区域 | 变化的指令条数 | 构建 26 使用的指针槽 | 构建 27 使用的指针槽 |
+| --- | ---: | ---: | ---: |
+| `__stubs` | 1 | 469 | 470 |
+| `__objc_stubs` | 461 | 470 | 469 |
+
+`Source/scripts/compare_entries.py` 对每处实际解码页地址、加载偏移及跳转寄存器，沿指针所在的动态链接修正链和间接符号表分别核对。以 0 开始计数，两个槽都对应导入项 58、符号索引 94718，指向 `/usr/lib/libobjc.A.dylib` 的 `_objc_msgSend`。这项比较验证了链接目标，并未验证每次发送消息时的接收者和返回值。
+
+对同一构建的 Mac 和设备程序，在首个 16 KiB 之后直到签名区之前的 20,907,440 字节完全一致，两版均如此。构建 27 的 Mac 包内主程序与独立构建的 Mac 样本在签名数据之前仅有 `__LINKEDIT` 大小和签名长度字段的差异。两次独立构建使用规范路径和虚拟映射路径所得的自写 Mac 程序，四份文件内容全部相同。上述最后两项检查针对 Mac 样本，没有保留独立重建的第二份设备 IPA 用于逐字节定位差异。
+
+## Orchid 0.15.2，build 26
+
+- [基准构建与 18.5、27.2 复测](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50097697203) 对应 `9c50eb7f75eaaf445e65d697b344d0fafda06978`。主编辑器为设备版 iPadOS 18 及以上，构件 `Editor-evidence` 17141436450 中原包的 SHA-256 为 `aec9f5e54a0cf7ab93b9ea344464a6601ffdeec5a09c8aff17ef669f0218fa59`。
+- [13 英寸 26.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50112558015) 和 [13 英寸 26.5](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50114668275) 复用了首组 11 英寸 26.2 的六个程序映像。五组各得到同样的五个设备 IPA、五个模拟器包与一份 WASM。每组 6 次原生构建包括一次预期的类型错误和修复。
+- 系统选择器的导入实测覆盖 [26.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50109190384)、[26.5](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50102917447) 和 [27.2](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50102928647)。应用编辑的是副本。命令行示例从 42 改成 56，Field Notes 另行安装后从 45 调到 52，再复位为 45。
+- [独立重建](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50115454850) 确认 SwiftSyntax 的编译路径影响主程序的指令段。核准路径映射后，4 个指令段与加载命令均可重现，完整 IPA 仍存在签名与资源差异。
+- [中间文件实测](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50131838994) 在用同一编辑器重编的 Swift 目标文件中观察到模块哈希差异。[独立启动](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50122904414) 只测试三个模拟器应用的存档、签名和启动。
+- [Windows 与 Mac 的交叉复核](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50138522309) 从源码重编。固定 Clang 前端、LLD 21.1.6 和打包规则后，三份 Swift 案例的六个原始导出件与编辑器的整个文件逐字节相同。额外的纯 C 案例也通过界面检查。只执行受支持的项目和编译选项。
+
+## 独立构建工具
+
+- [OrchidForge](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50084962123) 支持单个可编辑 Swift 源文件的成功构建、故意错误和恢复，应用名称和摘要与编辑器的包分开核对。
+- [OrchidBuild](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49740690621) 单独观察进程内的 Swift Build 服务，对照公开源码和 132 份规则。
+- [Orchid Check](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49728261056) 用两个自写框架和独立触摸计数检查小包是否正确重签。这三个应用均未完成 NB 助手和用户物理设备验收。
+
+
 ## Orchid 0.14.3，build 23
 
 [49732446086](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/49732446086) 的三个作业均成功。设备包对应提交 `e9471ff1b3d1a05f276b59fe5edf3f78a03d5682`，共 163,625,269 字节，重签前 SHA-256 为 `02e728607f5511a02144a32cc04d37fefb573580564a8cbde797731c9260e391`。Mac 与设备主程序的代码段相同，9,792,392 字节，摘要为 `040839147184567e83eaec68d3793ab9ca90ccbf571ec068aef02e48f24fd936`。

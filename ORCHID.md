@@ -5,9 +5,21 @@ Orchid 是本项目独立开发的编辑器。桌面主程序使用 AppKit 编�
 ## 先验证安装
 
 1. 建议先重签小型 OrchidCheck-resign.ipa。保留 OrchidOne 和 OrchidTwo 两个框架，核对平台为 2、两个框架都已执行，触摸计数达到 3。只用自己的有效开发签名和包含目标设备的描述文件。先备份文稿及原始 IPA，重签结果另存。然后试 MacProbe-resign.ipa，点屏幕应改变计数和颜色。它验证简化的 AppKit 窗口和触摸路径。
-2. 再签 Orchid-resign.ipa。保留 Frameworks/AppKitShim.framework 和 Frameworks/OrcCC.framework，先签嵌套框架，再签外层应用。主应用和所有内嵌代码应使用一致的身份，描述文件的 App ID 要匹配主程序最终标识符。框架无需主程序的权限及描述文件。默认标识符为 org.localtest.orchideditor，不同版本可能覆盖同一 App 的文稿。
-3. 设备版标记 iPadOS 17.0 起，实际可运行版本需试装。开发者模式只按 Apple 官方提示操作。无需添加私有权限、JIT、注入插件、内存扩展或未验证的根证书。本项目未实际操作 NB 助手，无法确认其不同版本的按钮和重签行为。
+2. 再签 Orchid-resign.ipa。保留 Frameworks/AppKitShim.framework、Frameworks/OrcCC.framework、Frameworks/OrchidPlan.framework 和所有 SwiftBuild_*.bundle，先签嵌套框架，再签外层应用。主应用和所有内嵌代码应使用一致的身份，描述文件的 App ID 要匹配主程序最终标识符。框架无需主程序的权限及描述文件。默认标识符为 org.localtest.orchideditor，不同版本可能覆盖同一 App 的文稿。
+3. 0.15.3 和 0.15.2 两版主编辑器的包标识相同。更换构建前请将现有文稿另存到应用容器之外。两版主编辑器标记 iPadOS 18.0 起。Orchid Check 和 MacProbe 标记 17.0 起，实际可运行版本需试装。开发者模式只按 Apple 官方提示操作。无需添加私有权限、JIT、注入插件、内存扩展或未验证的根证书。本项目未实际操作 NB 助手，无法确认其不同版本的按钮和重签行为。
 4. 正常完成签名和安装校验后，可断网验证编辑与编译。只打开可信工程。原生编译器和操作文稿的编辑器共享应用容器，编译器错误有可能导致编辑器进程退出。先保存，再打包。
+
+## 0.15.3 和 0.15.2 的本地组件检查
+
+在“工具”中选择“检查本机组件”。屏幕预期显示四个已载入组件和 132 / 132 份构建规则。检查由用户发起，每次将结果写成一个新的 `Orchid-components-*.json`。只把自己的报告复制到本地电脑，保留设备版原包。
+
+~~~powershell
+python -B -X utf8 scripts/verify_components.py Orchid-components-01.json --ipa Orchid-resign.ipa
+python -B -X utf8 host/verify_check.py Orchid-check.json
+python -B -X utf8 native/swbuild/verify_swbuild.py Orchid-build.json --device-report
+~~~
+
+第二、三条命令分别读取小型诊断应用和独立构建服务的报告。组件检查用于比较已加载代码段和规则摘要，无法验证系统签名信任。模拟器报告会被设备模式拒绝。
 
 ## 试用顺序
 
@@ -22,7 +34,7 @@ Orchid 是本项目独立开发的编辑器。桌面主程序使用 AppKit 编�
 | 新建 iPad 原生示例 | 打包 | 生成 Orchard-01.ipa，需另行签名安装 |
 | 新建多文件 iPad 工程 | 选择 Pulse.xcodeproj，再打包 | 识别 4 个成员、忽略排除项，导出 Pulse-01.ipa |
 
-0.12 分支在工具菜单增加工作区示例。选择 Expedition.xcworkspace 后点「选工程」，从下方菜单进入 TrailStats 或 Orchard。可从「工具」返回工作区。0.11.2 不含这个入口。实际通过测试的构建见 [测试记录](EDITOR-RESULTS.md)。
+在“工具”中可新建工作区示例。选择 Expedition.xcworkspace 后点「选工程」，从下方菜单进入 TrailStats 或 Orchard。可从「工具」返回工作区。0.11.2 不含这个入口。实际通过测试的构建见 [测试记录](EDITOR-RESULTS.md)。
 
 ## 从系统文件面板导入
 
@@ -34,7 +46,7 @@ Orchid 是本项目独立开发的编辑器。桌面主程序使用 AppKit 编�
 
 ## 重签前后对照
 
-Windows 或 macOS 使用 Python 3.10 及以上。在源码根目录运行下列命令。如用本地交付目录的工具，则把 scripts 改为 Tools。重签后需要 OpenSSL，脚本也会尝试 Git for Windows 自带的版本。
+Windows 或 macOS 使用 Python 3.10 及以上。在源码根目录运行下列命令。使用离线完整包时进入 `Source` 目录，按实际位置填写设备包与重签包的路径。构建 27 的原件在完整包的 `Update/Orchid-0.15.3-resign.ipa`，云端构件中保留默认名称 `Orchid-resign.ipa`。重签后需要 OpenSSL，脚本也会尝试 Git for Windows 自带的版本。
 
 ~~~powershell
 python -B -X utf8 scripts/compare_signing.py Orchid-resign.ipa
@@ -46,6 +58,10 @@ python -B -X utf8 scripts/device_report.py Report.ips
 仅需在本机比对描述文件设备列表时加 `--check-device`，从终端私密输入。不要上传私钥、完整描述文件、设备标识或证书。日志分类器只读取本地 UTF-8 文本或一份 .ips，输出固定类别、已知进程和框架名称，不输出原始行。未知结果不能排除故障。
 
 重签对照会检查代码、资源、加载命令、平台、签名封装、证书一致性与权限。CMS 使用内容完整性校验，未做 Apple 信任链和在线撤销检查，也未验证描述文件内部 DER 授权内容。不带具体设备列表的配置仍需额外核实资格。即使所有检查通过，真实安装和启动仍是独立验收项。
+
+## 可选的绘图试装
+
+[Orchid Ink](https://github.com/AdamDashen666/orchid-appkit-ipad/actions/runs/50150262478) 是自写的独立 Mac 客户端对照。对 `Ink-xcode-27` 构件中的 `OrchidInk-resign.ipa` 及其 AppKitShim 一同签名。可执行文件仍名为 `MacProbe`，保留显示名 Orchid Ink。依次点“增加 7 km”和“复位”，预期 42 → 49 → 42。只使用专用临时粘贴板。在“文件”中导出 `Ink-steps.json` 以及两组 `Ink-42` 和 `Ink-49` 的 JSON 和 RGBA 原始文稿。从仓库根目录执行 `python -B -X utf8 launch/compare_ink.py <文稿目录> --reference <解压后的构件目录>/desktop`。这里的尖括号部分应替换为实际路径。该检查只比对原始数据，不能确认其设备来源或签名信任状态。
 
 ## 读取自己的工程
 
