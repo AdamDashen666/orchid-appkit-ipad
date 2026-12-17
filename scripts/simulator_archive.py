@@ -81,15 +81,37 @@ def inspect(archive,unpack=None):
             print('SIMULATOR_ARCHIVE_PASS',EXPECTED,'6 executable images, 132 rules, 3 simulator apps',flush=True)
             return observed,rules
 
+def profile(devices,runtimes,runtime,inches):
+    # Display names can be shared by multiple memory configurations.
+    # Select the exact model identifier recorded by this release's tests.
+    name='iPad Pro '+inches+'-inch (M4)'
+    model='com.apple.CoreSimulator.SimDeviceType.iPad-Pro-'+inches+'-inch-M4-8GB'
+    system='com.apple.CoreSimulator.SimRuntime.iOS-'+runtime.replace('.','-')
+    types={row['identifier'] for row in devices if row['name']==name}
+    choices={row['identifier'] for row in runtimes if row['isAvailable'] and row['version']==runtime}
+    print('SIMULATOR_CANDIDATES',sorted(types),sorted(choices),flush=True)
+    require(model in types,'requested M4 model not installed: '+model)
+    require(system in choices,'requested runtime not installed: '+system)
+    return dict(model=name,runtime=runtime,deviceType=model,runtimeID=system)
+
+def checked_profile(value):
+    name=value['model']
+    require(name in ('iPad Pro 11-inch (M4)','iPad Pro 13-inch (M4)') and
+            value['runtime'] in ('18.5','26.2','26.5','27.2'),'bad simulator profile')
+    expected=profile([dict(identifier=value['deviceType'],name=name)],
+                     [dict(identifier=value['runtimeID'],version=value['runtime'],isAvailable=True)],
+                     value['runtime'],name.split()[2][:2])
+    require(all(value[k]==v for k,v in expected.items()),'profile mismatch')
+
 def validate(record,images):
     d=json.loads((record/'smoke.json').read_bytes())
     require(d['tar']==EXPECTED and d['binaries']==images and d['disposed'] is True,'different images or incomplete cleanup')
-    require('iPad Pro' in d['model'] and '(M4)' in d['model'] and re.fullmatch(r'\d+\.\d+(\.\d+)?',d['runtime']),'bad model')
+    checked_profile(d)
     require(set(d['apps'])==set(APPS),'not all apps tested')
     pids=set()
     for app,(_,bid,marker) in APPS.items():
         row=d['apps'][app]
-        require(row['id']==bid and row['pid']>0 and row['pid'] not in pids,'bad launch identity')
+        require(row['id']==bid and type(row['pid']) is int and row['pid']>0 and row['pid'] not in pids,'bad launch identity')
         pids.add(row['pid'])
         text=(record/(app+'.stderr')).read_text(encoding='utf-8',errors='replace')
         require(any(marker in line and (app+'['+str(row['pid'])+':') in line for line in text.splitlines()),
@@ -102,17 +124,14 @@ def validate(record,images):
 def smoke(root,record,images,runtime,inches):
     require(sys.platform=='darwin' and platform.machine()=='arm64','use Apple Silicon macOS with Xcode')
     require(not record.exists() and record.parent.is_dir(),'choose a new output folder')
-    specs=[s for s in data('devicetypes') if 'iPad Pro '+inches+'-inch (M4)'==s['name']]
-    runtimes=[s for s in data('runtimes') if s['isAvailable'] and '.iOS-' in s['identifier']
-              and s['version']==runtime]
-    require(len(specs)==len(runtimes)==1,'requested simulator not installed')
+    chosen=profile(data('devicetypes'),data('runtimes'),runtime,inches)
     record.mkdir()
-    state=dict(model=specs[0]['name'],runtime=runtime,binaries=images,tar=EXPECTED,apps={},disposed=False)
+    state=dict(**chosen,binaries=images,tar=EXPECTED,apps={},disposed=False)
     def save():
         (record/'smoke.json').write_text(json.dumps(state,indent=2,sort_keys=True)+'\n',encoding='utf8')
     save()
     tag='Orchid verified '+uuid.uuid4().hex
-    target=cli('xcrun','simctl','create',tag,specs[0]['identifier'],runtimes[0]['identifier'],timeout=180)
+    target=cli('xcrun','simctl','create',tag,chosen['deviceType'],chosen['runtimeID'],timeout=180)
     target=str(uuid.UUID(target)).upper()
     try:
         cli('xcrun','simctl','bootstatus',target,'-b',timeout=540)
