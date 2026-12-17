@@ -54,14 +54,26 @@ final class EditorUI: XCTestCase {
         // process after the fourth task. Do not expire before Runner's real
         // 150 s compile and 15 s execution deadlines. Keep short UI deadlines.
         let budgets=["运行完成","正在运行","编译失败","测试通过","已导出","查询完成","补全结果","类型检查通过"]
-        let seconds=budgets.contains(value) ? max(178,timeout) : timeout
+        let seconds=budgets.contains(value) ? max(178,timeout) :
+                    (value.hasPrefix("已导入副本") ? max(135,timeout) : timeout)
         let ok=XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate: ready, object:message)],timeout:seconds)
-        if ok != .completed || !message.label.contains(value) {
-            capture("Failure")
-            print("STATUS_FAILED",message.label,app.textViews["console"].firstMatch.value ?? "no output")
-            XCTFail("Expected \(value), saw \(message.label)")
+        // A Files picker dismissal can hold a single accessibility query past
+        // the deadline. Re-read only the requested observable. Do not re-tap
+        // import, build or save. An absent or different value remains a failure.
+        var confirmed=ok == .completed
+        if ok == .timedOut && value.hasPrefix("已导入副本") {
+            let exact=app.staticTexts.matching(identifier:"status").matching(NSPredicate(format:"label == %@",value))
+            confirmed=exact.firstMatch.waitForExistence(timeout:18)
+            print("FILES_FRESH_STATUS",confirmed)
         }
-        print("STATUS",message.label)
+        let observed=message.exists ? message.label : "no status"
+        if !confirmed || !observed.contains(value) {
+            capture("Failure")
+            let console=app.textViews["console"].firstMatch
+            print("STATUS_FAILED",observed,console.exists ? (console.value as? String ?? "") : "no output")
+            XCTFail("Expected \(value), saw \(observed)")
+        }
+        print("STATUS",observed)
     }
     func capture(_ title: String) {
         let attachment=XCTAttachment(screenshot:XCUIScreen.main.screenshot())
